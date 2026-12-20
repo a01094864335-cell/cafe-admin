@@ -1,8 +1,16 @@
 # Cafe Admin
 
+## 공유 장부
+
+[카페장부 열기](https://cafe-admin-test.cafe-admin.workers.dev/cloud) · [자동 배포 기록](https://github.com/a01094864335-cell/cafe-admin/actions/workflows/backend.yml)
+
+`main`에 푸시하면 GitHub Actions가 검증을 거쳐 기존 Cloudflare Worker에 자동 배포합니다. PR은 검증만 실행합니다. 환경 설정과 복구 절차는 [배포 안내](docs/backend/SETUP.md)를 확인하세요.
+
+## 오프라인 장부
+
 설치 없이 사용하는 로컬 카페 운영 장부입니다. 매출·구매·비용·근무·급여·재고를 기록하고 기간별 손익을 확인합니다.
 
-## 다운로드 및 실행
+### 다운로드 및 실행
 
 [최신 배포본 다운로드](https://github.com/a01094864335-cell/cafe-admin/releases/latest)
 

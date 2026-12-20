@@ -1,4 +1,12 @@
-# W04 로컬 실행·CI·환경 설정
+# 카페장부 배포와 로컬 실행
+
+## 공유 장부 자동 배포
+
+[`main`에 푸시](../../.github/workflows/backend.yml)하면 GitHub Actions가 서버·브라우저 테스트, 빌드와 로컬 D1 마이그레이션 검증을 실행한다. 검증한 정적 파일과 같은 커밋의 Worker를 [카페장부](https://cafe-admin-test.cafe-admin.workers.dev/cloud)에 배포한다. 기존 서비스 이름은 `cafe-admin-test`다. PR, 다른 브랜치, 수동 검증은 이 배포 단계를 실행하지 않는다. 이전 커밋을 재실행해도 최신 커밋을 덮어쓰지 않는다.
+
+GitHub의 `cafe-admin-live` 환경은 `main` 브랜치에만 허용한다. 환경 변수 `CLOUDFLARE_ACCOUNT_ID`와 `D1_DATABASE_ID`는 현재 계정과 기존 DB를 가리킨다. 환경 비밀 값 `CLOUDFLARE_API_TOKEN`은 해당 Worker 한 곳의 배포 단계에서만 사용한다. [배포 설정 생성기](../../scripts/live-config.mjs)는 기존 런타임 변수와 비밀 값, 두 예약 작업, D1 연결을 유지한다. 원격 DB 마이그레이션은 자동으로 실행하지 않는다. 스키마가 바뀌면 호환성과 백업을 확인하고 적용 순서를 별도로 정한다.
+
+[실행 기록](https://github.com/a01094864335-cell/cafe-admin/actions/workflows/backend.yml)에서 검증과 배포 단계를 구분해 확인한다. 검증 실패 시 기존 버전이 유지된다. 배포 후 공개 화면 검사에 실패하면 Cloudflare의 Deployments에서 활성 버전을 확인한다. 긴급 복구는 이전 정상 버전으로 롤백하고 문제가 된 커밋을 Git에서 되돌려 다음 배포와 맞춘다. 코드 롤백은 DB 변경을 되돌리지 않는다.
 
 ## 외부 계정 없이 실행
 
@@ -17,7 +25,9 @@ pnpm dev:worker
 
 `pnpm build:worker`는 `--dry-run`만 수행한다. 실제 배포 명령이 아니다. 현재 `/api`와 `/auth`는 404가 정상이다. 로그인 없는 샘플 API를 요청하거나 운영 인증을 우회해서 확인하지 않는다.
 
-## 환경 격리
+## W04 초기 환경 격리 설계와 별도 수동 배포
+
+아래는 별도 테스트·운영 환경을 구성하는 초기 절차다. 위의 공유 장부 자동 배포에는 적용하지 않는다.
 
 `wrangler.toml` 기본 설정은 `remote=false`, `database_id=local-only`인 로컬 전용이다. `test`, `production`은 DB 바인딩을 빈 배열로 명시한다. 임의 원격 UUID·계정·OAuth 비밀 값을 저장소에 채우지 않았다. 두 환경에서 DB가 없다는 Wrangler 경고는 현재 의도된 미설정 상태다.
 

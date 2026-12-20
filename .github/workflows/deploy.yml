@@ -39,7 +39,7 @@ jobs:
       - run: pnpm check:backend
   deploy:
     needs: verify
-    # Repository switch starts absent/disabled. No PR or push can deploy.
+    # This separate manual workflow is opt-in. Shared app pushes use backend.yml.
     if: vars.ENABLE_CLOUDFLARE_DEPLOY == 'true'
     environment: ${{ inputs.target }}
     runs-on: ubuntu-latest
