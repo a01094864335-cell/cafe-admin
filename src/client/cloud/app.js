@@ -325,7 +325,7 @@ async function renderView() {
   }
   el.innerHTML =
     salesForm() +
-    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters"><label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button></div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
+    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters"><label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button>${view === "sales" ? `<button type="button" id="sales-month" class="secondary">이번 달</button><button type="button" id="sales-all" class="secondary">전체보기</button>` : ""}</div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
   const form = document.querySelector("#sale-form");
   if (view === "purchases") {
     const ticket = generation;
@@ -375,6 +375,27 @@ async function renderView() {
   };
   document.querySelector("#filter").onclick = () => refresh();
   document.querySelector("#more").onclick = () => refresh(true);
+  if (view === "sales") {
+    const setMonth = () => {
+      const today = new Date().toLocaleDateString("sv-SE", {
+        timeZone: current.timezone,
+      });
+      const [y, m] = today.split("-").map(Number);
+      document.querySelector("#from").value = today.slice(0, 7) + "-01";
+      document.querySelector("#to").value =
+        today.slice(0, 7) + "-" + new Date(Date.UTC(y, m, 0)).getUTCDate();
+    };
+    setMonth();
+    document.querySelector("#sales-month").onclick = () => {
+      setMonth();
+      refresh();
+    };
+    document.querySelector("#sales-all").onclick = () => {
+      document.querySelector("#from").value = "";
+      document.querySelector("#to").value = "";
+      refresh();
+    };
+  }
   await refresh();
 }
 async function refresh(append = false) {
