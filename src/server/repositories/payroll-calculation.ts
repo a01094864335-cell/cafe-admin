@@ -73,6 +73,12 @@ export function employeePayroll(
             breakMinutes: r.break_missing ? null : r.break_minutes,
           })
         : { hours: null, base: null, notice: "입력: 급여 설정 필요" };
+      // Legacy records still use their original calculation. Saved snapshots are
+      // not repriced when an employee's settings or a future minimum wage changes.
+      if (r.hourly_rate != null) {
+        const shift = createCalculations({ employment: { rates: {[r.business_date.slice(0,4)]:r.hourly_rate} } }, from, to).shift({ date:r.business_date, start:r.start_time, end:r.end_time, breakMinutes:r.break_missing ? null : r.break_minutes });
+        return { id:r.id, businessDate:r.business_date, ...shift, rate:r.hourly_rate, base:r.base_amount };
+      }
       return { id: r.id, businessDate: r.business_date, ...computed };
     });
   const weekly = periods.flatMap((s) =>

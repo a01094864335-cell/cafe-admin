@@ -66,6 +66,14 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT card FROM sales WHERE id='s1'").fetchone()[0], 999999)
         self.assertEqual(report['summary'], self.backup['summary'])
 
+    def test_pre_snapshot_backup_remains_recoverable(self):
+        for row in self.backup['tables']['work_logs']:
+            for column in ('hourly_rate', 'base_amount', 'rate_mode'):
+                row.pop(column, None)
+        self.file.write_text(json.dumps(self.backup))
+        report = r.recover(self.source, self.path / 'old-format.sqlite', self.file, 'a', 'u1', 0)
+        self.assertEqual(report['summary'], self.backup['summary'])
+
     def test_invalid_backup_or_operator_never_leaves_partial_output(self):
         for bad in ('total', 'cross-cafe', 'private', 'date', 'owner', 'revision'):
             backup = json.loads(json.dumps(self.backup))

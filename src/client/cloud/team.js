@@ -15,12 +15,14 @@ export function teamScreen(options) {
     ...options,
     root: root.querySelector("#team-work"),
     dirty: track("work"),
+    onSelect: (id) => refreshPayroll.selectEmployee?.(id),
     onChange: () => { refreshPayroll(); refreshPayroll.reloadEmployees?.(); },
   });
   if (!staff) refreshPayroll = payrollScreen({
     ...options,
     root: root.querySelector("#team-payroll"),
     dirty: track("payroll"),
+    embedded: true,
   });
   return () => Promise.all([refreshWork(), refreshPayroll()]);
 }

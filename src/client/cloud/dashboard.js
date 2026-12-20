@@ -1,3 +1,4 @@
+import { exportButton, bindExport, rangeName, tab as sheetTab } from "./screen-export.js";
 import "./dashboard.css";
 const number = (n) => Number(n).toLocaleString("ko-KR");
 const won = (n) => number(n) + "원";
@@ -172,6 +173,18 @@ export function dashboardScreen({
     );
     ledger();
   }
+  el("dashboard-all").insertAdjacentHTML("afterend",exportButton("dashboard-xlsx"));
+  const exportDashboard=el("dashboard-xlsx");
+  exportDashboard.disabled=true;
+  bindExport(exportDashboard,{valid,status,prepare:()=>{
+    const r=summary;
+    if (!r || r.from!==el("summary-from").value || r.to!==el("summary-to").value) throw Error("선택 기간을 먼저 적용해 주세요.");
+    return {name:"대시보드_"+rangeName(r.from,r.to),sheets:[
+      {name:"운영 요약",rows:[["시작일","종료일","매출","기타 수입","매입","비용","급여","운영 잔액","급여 상태"],
+        [r.from,r.to,r.revenue,r.other,r.purchases,r.expenses,r.wages,r.profit,r.pending?"미확정":"확인됨"]]},
+      sheetTab("일별 흐름",["날짜","수익","비용"],r.daily,d=>[d.date,d.income,d.cost]),
+    ]};
+  }});
   async function refresh() {
     const ticket = ++read,
       from = el("summary-from").value,
@@ -184,7 +197,7 @@ export function dashboardScreen({
       return;
     }
     // Clear old values immediately so a new period never labels stale totals.
-    summary = null;
+    summary = null; exportDashboard.disabled=true; exportDashboard.clearExport();
     el("dashboard-result").innerHTML =
       '<div class="chart-empty">공유 장부의 최신 집계를 불러오는 중입니다.</div>';
     try {
@@ -192,7 +205,7 @@ export function dashboardScreen({
         await api(`/api/v1/cafes/${cafe.id}/dashboard?from=${from}&to=${to}&sort=${ledgerSort}`)
       ).data;
       if (!valid() || ticket !== read) return;
-      summary = r;
+      summary = r; exportDashboard.disabled=false;
       onRange({ from, to });
       render(r);
       el("dashboard-sort").value = ledgerSort;

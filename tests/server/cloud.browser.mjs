@@ -22,7 +22,6 @@ test(
   { timeout: 120000 },
   async (t) => {
     const persistTo = await mkdtemp(join(tmpdir(), "cafe-w08-browser-"));
-    t.after(() => rm(persistTo, { recursive: true, force: true }));
     const proxy = await getPlatformProxy({
       configPath: "wrangler.toml",
       persist: { path: join(persistTo, "v3") },
@@ -66,11 +65,17 @@ test(
         watch: false,
       },
     });
-    t.after(() => worker.stop());
-    const browser = await chromium.launch({
-      channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+    let browser;
+    t.after(async () => {
+      await browser?.close();
+      await worker.stop();
+      await rm(persistTo, { recursive: true, force: true });
     });
-    t.after(() => browser.close());
+    browser = await chromium.launch({
+      channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
+      executablePath: process.env.PLAYWRIGHT_EXECUTABLE || undefined,
+      ...(process.env.PLAYWRIGHT_EXECUTABLE ? {args:["--ignore-certificate-errors"]} : {}),
+    });
     async function session(user, viewport) {
       const context = await browser.newContext({
         ignoreHTTPSErrors: true,
@@ -278,6 +283,7 @@ test(
     const errors = [];
     admin.on("pageerror", (e) => errors.push(e.message));
     await admin.locator("[data-view=purchases]").click();
+    await admin.locator("#ledger-all").click();
     await admin.locator("#sale-form [name=businessDate]").fill("2026-10-09");
     await admin.locator("[name=item]").fill("브라우저 매입");
     await admin.locator("[name=amount]").fill("5000");
@@ -323,11 +329,12 @@ test(
     await admin.unroute("**/api/v1/cafes/a/inventory/items");
     await admin.locator("[data-view=work]").click();
     await admin.waitForFunction(
-      () => document.querySelector("#employee-select")?.options.length > 1,
+      () => document.querySelectorAll("#employee-tabs [role=tab]").length > 0,
     );
     await admin.locator("#work-scorecards .scorecard").first().waitFor();
     await admin.locator("#payroll-scorecards .scorecard").first().waitFor();
     await admin.locator("#employee-new").click();
+    await admin.locator("#employee-form [name=rateMode]").selectOption("custom");
     await admin.locator("#employee-form [name=hourlyRate]").fill("10320");
     await admin.locator("#employee-form [name=weeklyHours]").fill("20");
     await admin.locator("#employee-form [name=firstWeek]").fill("2026-10-01");
@@ -338,8 +345,7 @@ test(
     await admin
       .waitForFunction(
         () =>
-          document.querySelector("#employee-select")?.selectedOptions[0]
-            ?.textContent === "브라우저 직원",
+          document.querySelector('#employee-tabs [aria-selected="true"]')?.textContent === "브라우저 직원",
         {},
         { timeout: 10000 },
       )
@@ -352,6 +358,7 @@ test(
     await admin.locator("#work-form [name=startTime]").fill("09:00");
     await admin.locator("#work-form [name=endTime]").fill("13:00");
     await admin.locator("#work-form button").first().click();
+    await admin.locator("#work-all").click();
     await admin.getByRole("row").filter({ hasText: "2026-10-09" }).waitFor();
     let releaseOldSettings, sawOldSettings;
     const oldSettingsArrived = new Promise((resolve) => {
@@ -387,11 +394,9 @@ test(
       .locator("#payroll-employee option")
       .filter({ hasText: "브라우저 직원" })
       .waitFor({ state: "attached" });
-    await admin.locator("#payroll-employee").selectOption("e1");
+    await admin.locator('[data-employee="e1"]').click();
     await oldSettingsArrived;
-    await admin
-      .locator("#payroll-employee")
-      .selectOption({ label: "브라우저 직원" });
+    await admin.getByRole("tab", {name:"브라우저 직원",exact:true}).click();
     const oldSettingsResponse = admin.waitForResponse((response) =>
       response.url().endsWith("/employees/e1/payroll-settings"),
     );

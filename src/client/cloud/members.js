@@ -1,3 +1,4 @@
+import { exportButton, bindExport, collectRows, tab as sheetTab } from "./screen-export.js";
 import { scorecards } from "./scorecards.js";
 export function membersScreen({
   root,
@@ -147,6 +148,13 @@ export function membersScreen({
         }),
     );
   }
+  root.querySelector("#member-more").insertAdjacentHTML("beforebegin",exportButton("members-xlsx"));
+  bindExport(root.querySelector("#members-xlsx"),{valid,status,prepare:async()=>{
+    const inScope=valid;
+    const rows=await collectRows(api,base+"members",{},inScope);
+    if (!inScope()) return;
+    return {name:"멤버",sheets:[sheetTab("멤버",["이름","이메일","역할","상태"],rows,r=>[r.name,r.email,{owner:"소유자",admin:"관리자",staff:"직원"}[r.role],r.status==="active"?"참여 중":"참여 해제"])]};
+  }});
   root.querySelector("#member-more").onclick = () => refresh(true);
   const settings = root.querySelector("#cafe-settings");
   if (settings) {

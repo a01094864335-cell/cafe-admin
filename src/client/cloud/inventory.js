@@ -1,3 +1,4 @@
+import { exportButton, bindExport, collectRows, tab as sheetTab } from "./screen-export.js";
 import { scorecards } from "./scorecards.js";
 export function inventoryScreen({
   root,
@@ -219,6 +220,13 @@ export function inventoryScreen({
       if (valid() && saved) await refresh();
     }
   };
+  root.querySelector("#inventory-more").insertAdjacentHTML("beforebegin",exportButton("inventory-xlsx"));
+  bindExport(root.querySelector("#inventory-xlsx"),{valid,status,prepare:async()=>{
+    const inScope=valid;
+    const rows=await collectRows(api,"/api/v1/cafes/"+cafe+"/inventory/items",{sort:root.querySelector("#inventory-sort").value},inScope);
+    if (!inScope()) return;
+    return {name:"재고 현황",sheets:[sheetTab("재고 현황",["품목","수량","단위","최소 수량","단가","공급처"],rows,r=>[r.name,r.quantityHundredths/100,r.unit,r.minimumHundredths/100,r.cost,r.supplier])]};
+  }});
   root.querySelector("#inventory-more").onclick = () => refresh(true);
   refresh();
   return refresh;

@@ -69,6 +69,11 @@ test("all business tables, deleted records, units, empty values and employee nam
   ]);
   assert.equal(sheets.find((s) => s.name === "매출").rows.length, 2);
   assert.equal(sheets.find((s) => s.name === "근무").rows[1][0], "직원");
+  const priced = structuredClone(backup);
+  priced.tables.work_logs[0].hourly_rate = 10320;
+  priced.tables.work_logs[0].base_amount = 41280;
+  assert.deepEqual(backupSheets(priced).find(s => s.name === "근무").rows[1].slice(5,7), [10320,41280]);
+  assert.deepEqual(sheets.find(s => s.name === "근무").rows[1].slice(5,7), [null,null]);
   assert.equal(sheets.find((s) => s.name === "재고 품목").rows[1][1], 1.25);
   assert.equal(sheets.find((s) => s.name === "재고 이동").rows[1][2], -0.25);
   const missing = structuredClone(backup);

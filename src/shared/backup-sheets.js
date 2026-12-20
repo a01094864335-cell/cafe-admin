@@ -97,6 +97,8 @@ export function backupSheets(backup) {
         ["출근", "start_time"],
         ["퇴근", "end_time"],
         ["무급휴게 (분)", (r) => (r.break_missing ? null : r.break_minutes)],
+        ["저장된 적용 시급 (원)", "hourly_rate"],
+        ["저장된 기본급 (원)", "base_amount"],
         ["메모", "note"],
       ],
       active("work_logs"),

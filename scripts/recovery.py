@@ -80,6 +80,12 @@ def restore_cafe(db, backup, cafe, owner, revision):
         schema = {r['name']: r for r in db.execute(f'PRAGMA table_info({table})')}
         allowed = set(schema) - PRIVATE
         for original in backup['tables'][table]:
+            # Pre-0007 backups have no per-shift rate snapshots.
+            if table == 'work_logs' and isinstance(original, dict):
+                original = dict(original)
+                for column in ('hourly_rate', 'base_amount', 'rate_mode'):
+                    if column in allowed:
+                        original.setdefault(column, None)
             require(isinstance(original, dict) and set(original) == allowed, 'Unknown or missing business field: ' + table)
             row = dict(original)
             for key, value in row.items():

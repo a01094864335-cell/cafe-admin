@@ -1,4 +1,5 @@
 import { sortedRecords } from "../repositories/sorted-records.ts";
+import { workRate } from "../repositories/work-rate.ts";
 import type { Env } from "../env.ts";
 import type { Scope } from "../repositories/scope.ts";
 import type { Role } from "../services/memberships.ts";
@@ -149,12 +150,16 @@ export async function workRoute(
             "endTime",
             "breakMinutes",
             "note",
+            "rateMode",
+            ...(mine ? [] : ["hourlyRate"]),
             ...(mine ? [] : ["employeeId"]),
             ...(id ? ["expectedVersion"] : []),
           ],
   );
   const expected = id ? version(input.expectedVersion) : null,
     values: Record<string, string | number | null> = {};
+  if (!employees && !deleting && "rateMode" in input &&
+      !(mine ? ["settings"] : ["settings", "minimum", "custom"]).includes(String(input.rateMode))) fail(400, "VALIDATION_ERROR");
   const assign = (
     key: string,
     column: string,
@@ -228,7 +233,7 @@ export async function workRoute(
     env,
     actor,
     request,
-    { values, expected },
+    { values, expected, ...(input.rateMode ? { rateMode: input.rateMode, hourlyRate: input.hourlyRate ?? null } : {}) },
     authorize,
     async () => {
       const target = id ?? crypto.randomUUID(),
@@ -256,6 +261,11 @@ export async function workRoute(
           );
       } else {
         await employeeRecord(env, s, String(next.employee_id));
+        if (!deleting && (input.rateMode || old.hourly_rate)) {
+          // Editing time/date keeps a saved explicit rate unless the operator chooses a new mode.
+          const mode = input.rateMode ? String(input.rateMode) : "custom";
+          Object.assign(values, await workRate(env, s, next, mode, input.rateMode ? input.hourlyRate : old.hourly_rate));
+        }
         statements.push(
           assertion(
             env,

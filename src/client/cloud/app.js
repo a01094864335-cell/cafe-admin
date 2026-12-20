@@ -1,3 +1,5 @@
+import { exportButton, bindExport, collectRows, rangeName, tab as sheetTab } from "./screen-export.js";
+import { monthRange } from "../../shared/minimum-wage.js";
 import { scorecards } from "./scorecards.js";
 import { costCategories } from "../../shared/cost-categories.js";
 import { createApi } from "./http.js";
@@ -42,6 +44,7 @@ let me = null,
   editing = null;
 const deleteRetries = new Map();
 const messages = {
+  HOURLY_RATE_REQUIRED: "해당 연도의 기본 시급을 확인할 수 없습니다. 소유자가 적용 시급을 입력해 주세요.",
   SUMMARY_OUT_OF_RANGE:
     "합계가 안전하게 계산할 수 있는 범위를 초과했습니다. 자료 범위를 확인해 주세요.",
   EXPORT_EXPIRED_OR_CHANGED:
@@ -91,7 +94,7 @@ function clear() {
   retry = null;
 }
 function signedOut(message = "") {
-  app.innerHTML = `<main class="login"><div class="mark">c</div><p class="eyebrow">CAFE ADMIN</p><h1>같이 기록하는<br>우리 카페 장부</h1><p>카페의 매출과 운영 기록을<br>허용된 멤버와 함께 관리합니다.</p><a class="button" href="/auth/google/start${pendingInvite ? "?invite=" + pendingInvite : ""}">Google로 로그인</a><p role="status">${escape(message)}</p><a href="/">기존 내 PC 장부 열기</a><a href="/privacy.html">개인정보 처리 안내</a></main>`;
+  app.innerHTML = `<main class="login"><div class="mark">c</div><p class="eyebrow">CAFE ADMIN</p><h1>같이 기록하는<br>우리 카페 장부</h1><p>카페의 매출과 운영 기록을<br>허용된 멤버와 함께 관리합니다.</p><a class="button" href="/auth/google/start${pendingInvite ? "?invite=" + pendingInvite : ""}">Google로 로그인</a><p role="status">${escape(message)}</p><a href="/privacy.html">개인정보 처리 안내</a><a href="/">기존 내 PC 장부 열기</a></main>`;
 }
 async function init() {
   try {
@@ -181,7 +184,7 @@ const dashboardRanges = new Map();
 let view = "dashboard",
   rows = [],
   cursor = null,
-  readGeneration = 0;
+  readGeneration = 0, appliedLedger = null;
 async function selectCafe(id) {
   controller?.abort();
   controller = new AbortController();
@@ -206,9 +209,10 @@ function salesForm() {
     `<label>${label}<input name="${name}" type="number" step="1" ${required ? "required" : ""} placeholder="${required ? "0" : "미입력"}"></label>`;
   return `<section class="card"><div class="section-head"><h2 id="form-title">${labels[view]} 기록</h2><span>금액은 원 단위로 입력합니다</span></div><form id="sale-form"><label>영업일<input name="businessDate" type="date" required></label>${view === "sales" ? moneyInput("card", "카드") + moneyInput("cash", "현금") + moneyInput("transfer", "계좌이체") : `<label>거래처<input name="vendor" maxlength="200"></label><label>항목<input name="item" maxlength="200" required></label>${moneyInput("amount", "금액", true)}`}${view === "purchases" ? '<label>재고 연동<select name="stockItem"><option value="">기존 연동 유지 / 새 거래는 없음</option><option value="none">연동 해제</option></select></label><label>입고 수량<input name="stockDelta" type="number" step="0.01" placeholder="2.5"></label>' : ""}<label class="wide">메모<input name="note" maxlength="2000" placeholder="기록할 내용을 적어주세요"></label><div class="form-actions"><button type="submit">저장</button><button id="cancel-edit" type="button" class="secondary">입력 지우기</button></div></form></section>`;
 }
-async function renderView() {
+async function renderView(retainLedger = null) {
   generation++;
   inventoryRefresh = null;
+  appliedLedger = null;
   rows = [];
   cursor = null;
   const el = document.querySelector("#content");
@@ -373,18 +377,50 @@ async function renderView() {
     });
     document.querySelector("#form-title").textContent = labels[view] + " 기록";
   };
-  document.querySelector("#filter").onclick = () => refresh();
+  const filterButton = el.querySelector("#filter");
+  if (isCost()) filterButton.insertAdjacentHTML("afterend",'<button id="ledger-month" class="secondary" type="button">이번 달</button><button id="ledger-all" class="secondary" type="button">전체 보기</button>');
+  filterButton.parentElement.insertAdjacentHTML("beforeend",exportButton("ledger-xlsx"));
+  const setPeriod = (month) => {
+    const now = new Date().toLocaleDateString("sv-SE",{timeZone:current.timezone});
+    const [from,to] = month ? monthRange(now) : ["",""];
+    el.querySelector("#from").value=from;
+    el.querySelector("#to").value=to;
+  };
+  if (isCost()) {
+    setPeriod(true);
+    el.querySelector("#ledger-month").onclick=()=>{setPeriod(true);refresh();};
+    el.querySelector("#ledger-all").onclick=()=>{setPeriod(false);refresh();};
+  }
+  if (retainLedger) {
+    for (const [id,key] of [["from","from"],["to","to"],["sort-filter","sort"],["category-filter","category"]]) {
+      const input=el.querySelector("#"+id);
+      if (input) input.value=retainLedger.get(key) ?? "";
+    }
+  }
+  const ticket=generation, kind=view, cafeId=current.id, cost=isCost();
+  const button=el.querySelector("#ledger-xlsx");
+  button.disabled=true;
+  bindExport(button,{status,valid:()=>ticket===generation,prepare:async()=>{
+    const criteria=appliedLedger;
+    if (!criteria || ledgerCriteria().toString()!==criteria) throw Error("변경한 조건으로 먼저 조회해 주세요.");
+    const valid=()=>ticket===generation && appliedLedger===criteria && ledgerCriteria().toString()===criteria;
+    const q=new URLSearchParams(criteria);
+    const rows=await collectRows(api,"/api/v1/cafes/"+cafeId+"/"+kind,q,valid);
+    if (!valid()) return;
+    const name=labels[kind];
+    return {name:name+"_"+rangeName(q.get("from"),q.get("to")),sheets:[kind==="sales"
+      ? sheetTab(name,["영업일","카드","현금","계좌이체","메모"],rows,r=>[r.businessDate,r.card,r.cash,r.transfer,r.note])
+      : sheetTab(name,["영업일","거래처","항목","금액",...(cost?["카테고리"]:[]),"메모"],rows,r=>[r.businessDate,r.vendor,r.item,r.amount,...(cost?[r.category]:[]),r.note])]};
+  }});
+  filterButton.onclick=()=>refresh();
+  document.querySelector("#sort-filter").onchange = () => refresh();
+  const categoryControl=document.querySelector("#category-filter");
+  if (categoryControl) categoryControl.onchange=()=>refresh();
   document.querySelector("#more").onclick = () => refresh(true);
   await refresh();
 }
-async function refresh(append = false) {
-  if (inventoryRefresh) return inventoryRefresh(append);
-  if (!current || current.role === "staff") return;
-  const ticket = generation,
-    readTicket = ++readGeneration,
-    cafe = current.id,
-    activeView = view;
-  const q = new URLSearchParams({ limit: "50" });
+function ledgerCriteria() {
+  const q = new URLSearchParams({limit:"50"});
   if (labels[view]) {
     for (const key of ["from", "to"]) {
       const value = document.querySelector("#" + key)?.value;
@@ -394,7 +430,20 @@ async function refresh(append = false) {
   q.set("sort", document.querySelector("#sort-filter")?.value || "newest");
   const category = document.querySelector("#category-filter")?.value;
   if (isCost() && category) q.set("category", category);
-  if (append && cursor) q.set("cursor", cursor);
+  return q;
+}
+async function refresh(append=false) {
+  if (inventoryRefresh) return inventoryRefresh(append);
+  if (!current || current.role==="staff" || !labels[view]) return;
+  const ticket=generation, readTicket=++readGeneration, cafe=current.id, activeView=view;
+  const q=ledgerCriteria(), criteria=q.toString(), button=document.querySelector("#ledger-xlsx");
+  if (append && criteria!==appliedLedger) append=false;
+  if (append && cursor) q.set("cursor",cursor);
+  if (!append) {
+    appliedLedger=null; button.disabled=true; button.clearExport();
+    for (const id of ["records","list-scorecards"]) document.querySelector("#"+id).replaceChildren();
+    document.querySelector("#more").hidden=true;
+  }
   try {
     const r = await api(`/api/v1/cafes/${cafe}/${activeView}?${q}`, {
       signal: controller?.signal,
@@ -408,6 +457,7 @@ async function refresh(append = false) {
       return;
     rows = append ? [...rows, ...r.data] : r.data;
     cursor = r.nextCursor;
+    appliedLedger=criteria; button.disabled=false;
     if (r.summary) {
       const s = r.summary, cards = [
         { label: view === "sales" ? "총 매출" : "금액 합계", value: s.total, unit: "원" },
@@ -451,9 +501,7 @@ function drawRows() {
     ? `<div class="table-scroll"><table><thead><tr><th>영업일</th>${view === "sales" ? "<th>카드</th><th>현금</th><th>계좌이체</th>" : "<th>거래처</th><th>항목</th><th>금액</th>"}${isCost() ? "<th>카테고리</th>" : ""}<th>메모</th><th>관리</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${escape(r.businessDate)}</td>${view === "sales" ? `<td>${amount(r.card)}</td><td>${amount(r.cash)}</td><td>${amount(r.transfer)}</td>` : `<td>${escape(r.vendor)}</td><td>${escape(r.item)}</td><td>${amount(r.amount)}</td>`}${isCost() ? `<td>${escape(r.category)}</td>` : ""}<td>${escape(r.note)}</td><td><button class="text-button" data-edit="${escape(r.id)}">수정</button><button class="text-button danger" data-delete="${escape(r.id)}">삭제</button></td></tr>`).join("")}</tbody></table></div>`
     : '<p class="empty">이 기간에 등록된 기록이 없습니다.</p>';
   document.querySelector("#more").hidden = !cursor;
-  document.querySelector("#sort-filter").onchange = () => refresh();
-  const filter = document.querySelector("#category-filter");
-  if (filter) filter.onchange = () => refresh();
+
   el.querySelectorAll("[data-edit]").forEach(
     (b) =>
       (b.onclick = () => {
@@ -505,6 +553,7 @@ async function saveSale(event) {
   const form = event.currentTarget,
     cafe = current.id,
     ticket = generation;
+  const criteria=ledgerCriteria();
   const data = Object.fromEntries(new FormData(form));
   if (view === "purchases") {
     if (data.stockItem === "none") data.stock = null;
@@ -550,9 +599,11 @@ async function saveSale(event) {
       timeZone: current.timezone,
     });
     document.querySelector("#form-title").textContent = labels[view] + " 기록";
-    if (view === "purchases") await renderView();
+    if (view === "purchases") await renderView(criteria);
     else await refresh();
-    status("저장했습니다.");
+    const from=criteria.get("from"),to=criteria.get("to");
+    const outside=(from && data.businessDate<from) || (to && data.businessDate>to);
+    status(outside ? "저장했습니다. 조회 기간 밖의 기록입니다. 날짜 범위를 바꾸면 볼 수 있어요." : "저장했습니다.");
   } catch (e) {
     if (ticket === generation) status(e.message, true);
   } finally {

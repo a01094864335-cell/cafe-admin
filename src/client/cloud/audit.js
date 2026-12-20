@@ -1,3 +1,4 @@
+import { exportButton, bindExport, collectRows, tab as sheetTab } from "./screen-export.js";
 import { scorecards } from "./scorecards.js";
 export function auditScreen({ root, cafe, api, escape, status, valid }) {
   let cursor = null,
@@ -80,6 +81,13 @@ export function auditScreen({ root, cafe, api, escape, status, valid }) {
       loading = false;
     }
   }
+  root.querySelector("#audit-more").insertAdjacentHTML("beforebegin",exportButton("audit-xlsx"));
+  bindExport(root.querySelector("#audit-xlsx"),{valid,status,prepare:async()=>{
+    const inScope=valid;
+    const rows=await collectRows(api,"/api/v1/cafes/"+cafe.id+"/audit",{},inScope);
+    if (!inScope()) return;
+    return {name:"변경 이력",sheets:[sheetTab("변경 이력",["시간(KST)","작업자","변경","대상","요청 번호"],rows,r=>[new Date(r.createdAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}),r.actorName,label(r.action),r.target,r.requestId])]};
+  }});
   root.querySelector("#audit-more").onclick = () => refresh(true);
   refresh();
   return refresh;
