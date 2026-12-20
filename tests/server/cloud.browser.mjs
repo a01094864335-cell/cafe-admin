@@ -164,6 +164,16 @@ test(
         );
       });
     await admin.locator("#sale-form").waitFor();
+    const thisMonth = new Date().toLocaleDateString("sv-SE", {
+      timeZone: "Asia/Seoul",
+    }).slice(0, 7);
+    assert.equal(await owner.locator("#from").inputValue(), thisMonth + "-01");
+    assert.ok((await owner.locator("#to").inputValue()).startsWith(thisMonth));
+    for (const page of [owner, admin]) {
+      await page.locator("#sales-all").click();
+      assert.equal(await page.locator("#from").inputValue(), "");
+      assert.equal(await page.locator("#to").inputValue(), "");
+    }
     await owner.locator("[name=businessDate]").fill("2026-10-08");
     await owner.locator("[name=card]").fill("12345");
     await owner.locator("[name=cash]").fill("0");
@@ -245,6 +255,9 @@ test(
       fullPage: true,
     });
     await owner.locator("[data-view=transfer]").click();
+    await owner.getByRole("button", { name: "구글 시트 만들고 연결", exact: true }).waitFor();
+    await owner.getByText("아직 연결된 시트가 없습니다.", { exact: false }).waitFor();
+    assert.equal(await owner.locator("#google-sheet-open").isVisible(), false);
     await owner.locator("#export-start").click();
     await owner.locator("#download-backup").waitFor();
     const downloaded = owner.waitForEvent("download");
@@ -420,6 +433,7 @@ test(
     await admin.getByText("초대를 취소했습니다.").waitFor();
     await admin.locator("[data-view=sales]").click();
     await admin.locator("#sale-form").waitFor();
+    await admin.locator("#sales-all").click();
     assert.deepEqual(errors, []);
     const deleteKeys = [];
     await admin.route("**/api/v1/cafes/a/sales/*", async (route) => {

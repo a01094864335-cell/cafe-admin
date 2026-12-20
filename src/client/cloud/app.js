@@ -91,7 +91,7 @@ function clear() {
   retry = null;
 }
 function signedOut(message = "") {
-  app.innerHTML = `<main class="login"><div class="mark">c</div><p class="eyebrow">CAFE ADMIN</p><h1>같이 기록하는<br>우리 카페 장부</h1><p>카페의 매출과 운영 기록을<br>허용된 멤버와 함께 관리합니다.</p><a class="button" href="/auth/google/start${pendingInvite ? "?invite=" + pendingInvite : ""}">Google로 로그인</a><p role="status">${escape(message)}</p><a href="/">기존 내 PC 장부 열기</a></main>`;
+  app.innerHTML = `<main class="login"><div class="mark">c</div><p class="eyebrow">CAFE ADMIN</p><h1>같이 기록하는<br>우리 카페 장부</h1><p>카페의 매출과 운영 기록을<br>허용된 멤버와 함께 관리합니다.</p><a class="button" href="/auth/google/start${pendingInvite ? "?invite=" + pendingInvite : ""}">Google로 로그인</a><p role="status">${escape(message)}</p><a href="/">기존 내 PC 장부 열기</a><a href="/privacy.html">개인정보 처리 안내</a></main>`;
 }
 async function init() {
   try {
@@ -107,7 +107,14 @@ async function init() {
       cursor = r.nextCursor;
     } while (cursor);
     render();
-    if (cafes.length) await selectCafe(cafes[0].id);
+    const sheetReturn = new URLSearchParams(location.search);
+    if (sheetReturn.has("sheet")) view = "transfer";
+    if (cafes.length) await selectCafe(cafes.find(c => c.id === sheetReturn.get("cafe"))?.id ?? cafes[0].id);
+    if (sheetReturn.has("sheet")) {
+      const connected = sheetReturn.get("sheet") === "connected";
+      status(connected ? "구글 시트를 연결했습니다. 첫 동기화를 시작합니다." : "구글 시트를 연결하지 못했습니다. 같은 구글 계정으로 권한에 동의하고 다시 시도해 주세요.", !connected);
+      history.replaceState(null, "", location.pathname);
+    }
     if (pendingInvite) await showInvite();
   } catch (e) {
     clear();
@@ -318,7 +325,7 @@ async function renderView() {
   }
   el.innerHTML =
     salesForm() +
-    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters"><label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button></div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
+    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters"><label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button>${view === "sales" ? `<button type="button" id="sales-month" class="secondary">이번 달</button><button type="button" id="sales-all" class="secondary">전체보기</button>` : ""}</div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
   const form = document.querySelector("#sale-form");
   if (view === "purchases") {
     const ticket = generation;
@@ -368,6 +375,27 @@ async function renderView() {
   };
   document.querySelector("#filter").onclick = () => refresh();
   document.querySelector("#more").onclick = () => refresh(true);
+  if (view === "sales") {
+    const setMonth = () => {
+      const today = new Date().toLocaleDateString("sv-SE", {
+        timeZone: current.timezone,
+      });
+      const [y, m] = today.split("-").map(Number);
+      document.querySelector("#from").value = today.slice(0, 7) + "-01";
+      document.querySelector("#to").value =
+        today.slice(0, 7) + "-" + new Date(Date.UTC(y, m, 0)).getUTCDate();
+    };
+    setMonth();
+    document.querySelector("#sales-month").onclick = () => {
+      setMonth();
+      refresh();
+    };
+    document.querySelector("#sales-all").onclick = () => {
+      document.querySelector("#from").value = "";
+      document.querySelector("#to").value = "";
+      refresh();
+    };
+  }
   await refresh();
 }
 async function refresh(append = false) {
