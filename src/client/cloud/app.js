@@ -378,7 +378,8 @@ async function renderView(retainLedger = null) {
     document.querySelector("#form-title").textContent = labels[view] + " 기록";
   };
   const filterButton = el.querySelector("#filter");
-  if (isCost()) filterButton.insertAdjacentHTML("afterend",'<button id="ledger-month" class="secondary" type="button">이번 달</button><button id="ledger-all" class="secondary" type="button">전체 보기</button>');
+  const hasMonthFilter = view === "sales" || isCost();
+  if (hasMonthFilter) filterButton.insertAdjacentHTML("afterend",'<button id="ledger-month" class="secondary" type="button">이번 달</button><button id="ledger-all" class="secondary" type="button">전체 보기</button>');
   filterButton.parentElement.insertAdjacentHTML("beforeend",exportButton("ledger-xlsx"));
   const setPeriod = (month) => {
     const now = new Date().toLocaleDateString("sv-SE",{timeZone:current.timezone});
@@ -386,7 +387,7 @@ async function renderView(retainLedger = null) {
     el.querySelector("#from").value=from;
     el.querySelector("#to").value=to;
   };
-  if (isCost()) {
+  if (hasMonthFilter) {
     setPeriod(true);
     el.querySelector("#ledger-month").onclick=()=>{setPeriod(true);refresh();};
     el.querySelector("#ledger-all").onclick=()=>{setPeriod(false);refresh();};
