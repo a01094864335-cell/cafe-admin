@@ -155,6 +155,8 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
       ["audit","#audit-xlsx",/변경 이력/],
     ]) {
       await page.locator("[data-view="+view+"]").click();
+      // The seeded sales are historical; use the explicit all-period scope.
+      if (view === "sales") await page.locator("#ledger-all").click();
       assert.match(await download(button),expected);
     }
     const open = async () => { await page.goto(origin+"/cloud"); await page.locator('[data-view="work"]').click(); await page.locator('[data-employee="e1"]').click(); await page.locator('#work-records').getByText('이번달 기록',{exact:true}).waitFor(); };

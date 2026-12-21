@@ -169,6 +169,18 @@ test(
         );
       });
     await admin.locator("#sale-form").waitFor();
+    const saleMonth = new Date().toLocaleDateString("sv-SE", {
+      timeZone: "Asia/Seoul",
+    }).slice(0, 7);
+    const [year, month] = saleMonth.split("-").map(Number);
+    const saleLastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    for (const page of [owner, admin]) {
+      assert.equal(await page.locator("#from").inputValue(), saleMonth + "-01");
+      assert.equal(await page.locator("#to").inputValue(), saleMonth + "-" + saleLastDay);
+      await page.locator("#ledger-all").click();
+      assert.equal(await page.locator("#from").inputValue(), "");
+      assert.equal(await page.locator("#to").inputValue(), "");
+    }
     await owner.locator("[name=businessDate]").fill("2026-10-08");
     await owner.locator("[name=card]").fill("12345");
     await owner.locator("[name=cash]").fill("0");
@@ -184,6 +196,23 @@ test(
       .filter({ hasText: "두 브라우저 공유 검증" })
       .waitFor();
     assert.match(await admin.locator("#records").innerText(), /12,345원/);
+    const salesRow = admin.getByRole("row").filter({ hasText: "두 브라우저 공유 검증" });
+    const salesExport = async () => {
+      await admin.waitForFunction(() => !document.querySelector("#ledger-xlsx").disabled);
+      const [download] = await Promise.all([
+        admin.waitForEvent("download"),
+        admin.locator("#ledger-xlsx").click(),
+      ]);
+      return readFile(await download.path());
+    };
+    assert.ok((await salesExport()).includes(Buffer.from("두 브라우저 공유 검증")));
+    await admin.locator("#ledger-month").click();
+    assert.equal(await admin.locator("#from").inputValue(), saleMonth + "-01");
+    const monthlySales = await salesExport();
+    assert.equal(monthlySales.includes(Buffer.from("두 브라우저 공유 검증")), saleMonth === "2026-10");
+    assert.equal(await salesRow.count(), saleMonth === "2026-10" ? 1 : 0);
+    await admin.locator("#ledger-all").click();
+    await salesRow.waitFor();
     await owner.locator("[name=note]").fill("저장 전 입력");
     owner.once("dialog", (d) => d.dismiss());
     await owner.locator("#cafe").selectOption("b");
@@ -428,6 +457,7 @@ test(
     await admin.getByText("초대를 취소했습니다.").waitFor();
     await admin.locator("[data-view=sales]").click();
     await admin.locator("#sale-form").waitFor();
+    await admin.locator("#ledger-all").click();
     assert.deepEqual(errors, []);
     const deleteKeys = [];
     await admin.route("**/api/v1/cafes/a/sales/*", async (route) => {
