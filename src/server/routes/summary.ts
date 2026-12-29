@@ -2,7 +2,8 @@ import type { Env } from "../env.ts";
 import { authenticate } from "../auth/session.ts";
 import { ledgerScope } from "../repositories/scope.ts";
 import { fail, json } from "../http.ts";
-import { date } from "../validation.ts";
+import { date, identifier } from "../validation.ts";
+import { monthRange, seoulDate } from "../../shared/minimum-wage.js";
 import { employeePayroll } from "../repositories/payroll-calculation.ts";
 export async function summaryRoute(
   request: Request,
@@ -17,6 +18,56 @@ export async function summaryRoute(
   const [, cafeId, resource] = m,
     actor = await authenticate(request, env),
     s = await ledgerScope(env, actor, cafeId);
+  // The work screen's "all" scope is scoped to the selected employee and
+  // actual recorded history. Keep the existing one-year limit for normal
+  // date queries and the dashboard.
+  if (u.searchParams.has("all")) {
+    if (resource !== "payroll" || u.searchParams.get("all") !== "1" ||
+        u.searchParams.getAll("all").length !== 1 || u.searchParams.getAll("employeeId").length !== 1 ||
+        u.searchParams.has("from") || u.searchParams.has("to")) fail(400, "VALIDATION_ERROR");
+    const employeeId=identifier(u.searchParams.get("employeeId"));
+    const tables=["employees","payroll_settings","payroll_rates","work_logs","weekly_confirmations","payroll_extras"];
+    const queries=tables.map(table=>{
+      const filter=table==="employees" ? "id=?" : table==="payroll_rates"
+        ? "settings_id IN (SELECT id FROM payroll_settings WHERE cafe_id=? AND dataset_id=? AND employee_id=? AND deleted_at IS NULL)"
+        : "employee_id=?";
+      return env.DB.prepare(`SELECT * FROM ${table} WHERE cafe_id=? AND dataset_id=? AND ${filter} ${table==="payroll_rates"?"":"AND deleted_at IS NULL"}`)
+        .bind(cafeId,s.datasetId,...(table==="payroll_rates"?[cafeId,s.datasetId,employeeId]:[employeeId]));
+    });
+    queries.push(env.DB.prepare("SELECT revision,active_dataset_id FROM cafes WHERE id=?").bind(cafeId));
+    const data=(await env.DB.batch<Record<string, any>>(queries)).map(r=>r.results);
+    if (data[6][0].active_dataset_id!==s.datasetId) fail(409,"VERSION_CONFLICT");
+    if (!data[0][0]) fail(404,"NOT_FOUND");
+    const dates=[
+      ...data[3].map(r=>String(r.business_date)),
+      ...data[4].flatMap(r=>{
+        const end=new Date(Date.parse(r.week_start+"T12:00:00Z")+6*86400000);
+        return [String(r.week_start),end.getUTCFullYear()>9999?"9999-12-31":end.toISOString().slice(0,10)];
+      }),
+      ...data[5].map(r=>String(r.month)+"-01")
+    ].sort();
+    const first=dates[0]??seoulDate(),last=dates.at(-1)??first;
+    const [from]=monthRange(first),[,to]=monthRange(last);
+    // Year-sized partitions preserve the calculator's 600-week ceiling.
+    // Real cafe history is bounded; reject pathological spans rather than
+    // silently dropping old payroll details or returning a partial total.
+    if (Number(to.slice(0,4))-Number(from.slice(0,4))>100) fail(400,"SUMMARY_OUT_OF_RANGE");
+    const parts: ReturnType<typeof employeePayroll>[]=[];
+    for (let year=Number(from.slice(0,4));year<=Number(to.slice(0,4));year++) {
+      const start=year===Number(from.slice(0,4))?from:year+"-01-01";
+      const end=year===Number(to.slice(0,4))?to:year+"-12-31";
+      parts.push(employeePayroll(data[0][0],data[1],data[2],data[3],data[4],data[5],start,end));
+    }
+    const sum=(key:"base"|"holiday"|"extra"|"total"|"hours"|"notices")=>parts.reduce((n,p)=>n+p[key],0);
+    const employee={...parts[0],base:sum("base"),holiday:sum("holiday"),extra:sum("extra"),total:sum("total"),
+      hours:sum("hours"),notices:sum("notices"),pending:parts.some(p=>p.pending),
+      weekly:parts.flatMap(p=>p.weekly),work:parts.flatMap(p=>p.work)};
+    if (![employee.base,employee.holiday,employee.extra,employee.total].every(Number.isSafeInteger))
+      fail(400,"SUMMARY_OUT_OF_RANGE");
+    const current=await ledgerScope(env,actor,cafeId);
+    if (current.datasetId!==s.datasetId) fail(409,"VERSION_CONFLICT");
+    return json({from,to,revision:data[6][0].revision,employees:[employee],total:employee.total,pending:employee.pending},requestId);
+  }
   const sort = u.searchParams.get("sort") ?? "newest";
   if (!["newest", "oldest", "highest", "lowest"].includes(sort) || u.searchParams.getAll("sort").length > 1) fail(400, "VALIDATION_ERROR");
   const direction = sort === "oldest" || sort === "lowest" ? "ASC" : "DESC";

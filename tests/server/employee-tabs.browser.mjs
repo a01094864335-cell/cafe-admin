@@ -119,6 +119,8 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     for (let i=0; i<4; i++) await post("employees", {name:`모바일 가로 스크롤 직원 ${i}`,hireDate:"2026-01-01"});
     for (const [employeeId, businessDate, note] of [["e1","2026-11-10","지난달 기록"],["e1","2026-12-10","이번달 기록"],["e1","2027-01-10","다음해 기록"],[second.id,"2026-12-11","다른 직원 기록"]])
       await post("work-logs", {employeeId,businessDate,startTime:"09:00",endTime:"13:00",breakMinutes:30,note,rateMode:"minimum"});
+    for (const [businessDate,note] of [["2026-11-12","이전월 매출"],["2026-12-12","현재월 매출"],["2027-01-12","다음월 매출"]])
+      await post("sales",{businessDate,card:1000,note});
     async function download(id) {
       const pending=page.waitForEvent("download");
       await page.locator(id).click();
@@ -135,13 +137,27 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
       await page.locator("[data-view="+view+"]").click();
       assert.equal(await page.locator("#from").inputValue(),"2026-12-01");
       assert.equal(await page.locator("#to").inputValue(),"2026-12-31");
+      assert.equal(await page.locator("#from").getAttribute("type"),"hidden");
+      assert.equal(await page.locator("#ledger-month").innerText(),"2026년 12월");
       await page.locator("#category-filter").selectOption("원두·음료 재료");
       const current=await download("#ledger-xlsx");
       assert.equal((current.match(/원두-xlsx-/g)||[]).length,103);
       assert.match(current,/t="inlineStr"><is><t xml:space="preserve">=not_a_formula/);
       assert.match(current,/<v>4321<\/v>/);
       assert.doesNotMatch(current,/지난달-xlsx|다음달-xlsx|다른분류/);
+      await page.locator("#ledger-prev").click();
+      assert.equal(await page.locator("#ledger-month").innerText(),"2026년 11월");
+      assert.equal(await page.locator("#from").inputValue(),"2026-11-01");
+      assert.equal(await page.locator("#to").inputValue(),"2026-11-30");
+      assert.match(await download("#ledger-xlsx"),/지난달-xlsx/);
+      await page.locator("#ledger-next").click();
+      await page.locator("#ledger-next").click();
+      assert.equal(await page.locator("#ledger-month").innerText(),"2027년 1월");
+      const january=await download("#ledger-xlsx");
+      assert.match(january,/다음달-xlsx/);
+      assert.doesNotMatch(january,/지난달-xlsx|원두-xlsx-/);
       await page.locator("#ledger-all").click();
+      assert.equal(await page.locator("#ledger-month").innerText(),"전체 기간");
       const all=await download("#ledger-xlsx");
       assert.match(all,/지난달-xlsx/);
       assert.match(all,/다음달-xlsx/);
@@ -149,6 +165,16 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
       assert.equal(await page.locator("#from").inputValue(),"2026-12-01");
       assert.equal(await page.locator("#to").inputValue(),"2026-12-31");
     }
+    await page.locator('[data-view="sales"]').click();
+    let sales=await download("#ledger-xlsx");
+    assert.match(sales,/현재월 매출/); assert.doesNotMatch(sales,/이전월 매출|다음월 매출/);
+    await page.locator("#ledger-prev").click();
+    sales=await download("#ledger-xlsx"); assert.match(sales,/이전월 매출/); assert.doesNotMatch(sales,/현재월 매출|다음월 매출/);
+    await page.locator("#ledger-next").click(); await page.locator("#ledger-next").click();
+    sales=await download("#ledger-xlsx"); assert.match(sales,/다음월 매출/); assert.doesNotMatch(sales,/현재월 매출|이전월 매출/);
+    await page.locator("#ledger-all").click();
+    sales=await download("#ledger-xlsx"); assert.match(sales,/이전월 매출/); assert.match(sales,/현재월 매출/); assert.match(sales,/다음월 매출/);
+    await page.locator("#ledger-month").click(); assert.equal(await page.locator("#ledger-month").innerText(),"2026년 12월");
     for (const [view,button,expected] of [
       ["sales","#ledger-xlsx",/120000|100000/],["other-incomes","#ledger-xlsx",/기타 수입/],
       ["inventory","#inventory-xlsx",/가상 원두/],["members","#members-xlsx",/owner@example.invalid/],
@@ -165,19 +191,33 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     assert.match(shift,/이번달 기록/);
     assert.doesNotMatch(shift,/다른 직원 기록|지난달 기록/);
     assert.match(await download("#payroll-xlsx"),/급여 계산 상세/);
-    assert.equal(await page.locator('#work-month').inputValue(),'2026-12');
+    assert.equal(await page.locator('#work-month').getAttribute('data-month'),'2026-12');
     assert.equal(await page.locator('#work-records').getByText('지난달 기록').count(),0);
     assert.equal(await page.locator('#work-records').getByText('다른 직원 기록').count(),0);
     await page.locator('#work-all').click();
     await page.locator('#work-records').getByText('지난달 기록',{exact:true}).waitFor();
     await page.locator('#work-records').getByText('다음해 기록',{exact:true}).waitFor();
+    assert.equal(await page.locator('#work-month').innerText(),'전체 기간');
+    assert.equal(await page.locator('#summary-from').count(),0);
+    assert.match(await page.locator('#payroll-period').innerText(),/전체 기간/);
+    const fullPayroll=await download("#payroll-xlsx");
+    assert.match(fullPayroll,/2026-11-10/); assert.match(fullPayroll,/2026-12-10/); assert.match(fullPayroll,/2027-01-10/);
+    await page.locator('#work-month').click();
+    await page.locator('#work-prev').click();
+    await page.locator('#work-records').getByText('지난달 기록',{exact:true}).waitFor();
+    assert.match(await page.locator('#payroll-period').innerText(),/2026-11/);
+    const novemberPayroll=await download("#payroll-xlsx"); assert.match(novemberPayroll,/2026-11-10/); assert.doesNotMatch(novemberPayroll,/2026-12-10|2027-01-10/);
+    await page.locator('#work-next').click();await page.locator('#work-next').click();
+    await page.locator('#work-records').getByText('다음해 기록',{exact:true}).waitFor();
+    const januaryPayroll=await download("#payroll-xlsx");assert.match(januaryPayroll,/2027-01-10/);assert.doesNotMatch(januaryPayroll,/2026-11-10|2026-12-10/);
+    await page.locator('#work-all').click();
     await page.locator(`[data-employee="${second.id}"]`).click();
     await page.locator('#work-records').getByText('다른 직원 기록',{exact:true}).waitFor();
     assert.equal(await page.locator('#work-records').getByText('이번달 기록').count(),0);
-    await page.locator('#work-this-month').click();
-    await page.locator('#work-month').fill('2026-10'); await page.locator('#work-month').press('Tab');
+    await page.locator('#work-month').click();
+    await page.locator('#work-prev').click(); await page.locator('#work-prev').click();
     await page.getByText('선택한 달의 근무 기록이 없습니다.',{exact:false}).waitFor();
-    await page.locator('#work-this-month').click();
+    await page.locator('#work-month').click();
     const work=page.locator('#work-form');
     await work.locator('[name=businessDate]').fill('2026-12-17'); await work.locator('[name=businessDate]').press('Tab');
     assert.equal(await work.locator('[name=hourlyRate]').inputValue(),'10320');
@@ -186,12 +226,44 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     await work.locator('[name=rateMode]').selectOption('custom'); await work.locator('[name=hourlyRate]').fill('12500');
     await work.locator('[name=businessDate]').fill('2026-12-17'); await work.locator('[name=businessDate]').press('Tab');
     assert.equal(await work.locator('[name=hourlyRate]').inputValue(),'12500');
-    await work.locator('[name=startTime]').fill('09:00');await work.locator('[name=endTime]').fill('13:00');await work.locator('[name=breakMinutes]').fill('30');
+    const start=work.locator('[name=startTime]'), end=work.locator('[name=endTime]');
+    for (const field of [start,end]) {
+      assert.equal(await field.getAttribute('type'),'text');
+      assert.equal(await field.getAttribute('inputmode'),'numeric');
+      await field.fill('2560');
+      assert.equal(await field.evaluate(el=>el.checkValidity()),false);
+      await field.fill('');
+      assert.equal(await field.evaluate(el=>el.checkValidity()),true);
+    }
+    await start.fill('2400');
+    assert.equal(await start.evaluate(el=>el.checkValidity()),false);
+    await end.fill('2400');
+    assert.equal(await end.evaluate(el=>el.checkValidity()),true);
+    await end.fill('24:01');
+    assert.equal(await end.evaluate(el=>el.checkValidity()),false);
+    await start.fill('0900'); await start.press('Tab');
+    assert.equal(await start.inputValue(),'09:00');
+    await end.fill('1300');await end.press('Tab');
+    assert.equal(await end.inputValue(),'13:00');
+    await work.locator('[name=breakMinutes]').fill('30');
     await work.locator('[name=note]').fill('저장 유지 확인'); await work.getByRole('button',{name:'저장',exact:true}).click();
     await page.locator('#work-records').getByText('저장 유지 확인',{exact:true}).waitFor();
     await page.reload(); await page.locator('[data-view=work]').click(); await page.locator(`[data-employee="${second.id}"]`).click();
     const saved=page.locator('#work-records tr').filter({hasText:'저장 유지 확인'});await saved.waitFor();
     assert.match(await saved.innerText(),/12,500원/);assert.match(await saved.innerText(),/43,750원/);
+    assert.match(await saved.innerText(),/09:00.*13:00/s);
+    await saved.getByRole('button',{name:'수정',exact:true}).click();
+    assert.equal(await start.inputValue(),'09:00'); assert.equal(await end.inputValue(),'13:00');
+    await start.fill('22:00'); await end.fill('2400');
+    await work.locator('[name=breakMinutes]').fill('0');
+    await work.getByRole('button',{name:'저장',exact:true}).click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#work-records tr')].some(row=>row.textContent.includes('저장 유지 확인')&&row.textContent.includes('24:00')&&row.textContent.includes('25,000원')));
+    await saved.getByRole('button',{name:'수정',exact:true}).click();
+    assert.equal(await start.inputValue(),'22:00'); assert.equal(await end.inputValue(),'24:00');
+    await end.fill('0200');
+    await work.getByRole('button',{name:'저장',exact:true}).click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#work-records tr')].some(row=>row.textContent.includes('저장 유지 확인')&&row.textContent.includes('02:00')&&row.textContent.includes('50,000원')));
+
     await work.locator('[name=businessDate]').fill('2028-01-01');await work.locator('[name=businessDate]').press('Tab');
     assert.equal(await work.locator('[name=hourlyRate]').inputValue(),'');
     page.once('dialog',d=>d.accept());await page.locator('#work-reset').click();
@@ -210,7 +282,7 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     await page.clock.setFixedTime(new Date('2026-12-31T15:00:00Z'));
     await page.reload(); await page.locator('[data-view=work]').click();await page.locator('[data-employee="e1"]').click();
     await page.locator('#work-records').getByText('다음해 기록',{exact:true}).waitFor();
-    assert.equal(await page.locator('#work-month').inputValue(),'2027-01');
+    assert.equal(await page.locator('#work-month').getAttribute('data-month'),'2027-01');
     await page.locator("[data-view=purchases]").click();
     assert.equal(await page.locator("#from").inputValue(),"2027-01-01");
     assert.equal(await page.locator("#to").inputValue(),"2027-01-31");

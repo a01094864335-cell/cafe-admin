@@ -1,6 +1,7 @@
 import { exportButton, bindExport, collectRows, rangeName, tab as sheetTab } from "./screen-export.js";
-import { minimumWage, minimumWages, seoulDate, monthRange } from "../../shared/minimum-wage.js";
+import { minimumWage, minimumWages, seoulDate } from "../../shared/minimum-wage.js";
 import { scorecards } from "./scorecards.js";
+import { monthNavHTML, bindMonthNav } from "./month-nav.js";
 export function workScreen({
   root,
   cafe,
@@ -13,6 +14,7 @@ export function workScreen({
   canLeave,
   onChange = () => {},
   onSelect = () => {},
+  onPeriod = () => {},
 }) {
   let employees = [],
     selected = "",
@@ -25,13 +27,25 @@ export function workScreen({
     registering = false,
     createdEmployee = null;
   const date = () => seoulDate();
-  let allMonths = false, rateSettings = [], rateRead = 0;
+  let rateSettings = [], rateRead = 0;
   const base = `/api/v1/cafes/${cafe.id}/`,
     resource = staff ? "my/work-logs" : "work-logs";
-  root.innerHTML = `${staff ? "" : '<div id="employee-tabs" class="employee-tabs" role="tablist" aria-label="직원별 근무·급여"></div>'}${staff ? "" : `<section class="card"><div class="section-head"><h2>직원 관리</h2><button type="button" id="employee-new" class="secondary">신규 직원 추가</button></div><form id="employee-form"><label>이름<input name="name" maxlength="200" required></label><label>연결 계정<select name="linkedUserId"><option value="">계정 없이 관리</option></select></label><label>입사일<input name="hireDate" type="date"></label><label>퇴사일<input name="endDate" type="date"></label><fieldset id="employee-payroll" hidden disabled class="wide"><legend>시급 · 예상 근무 주기</legend><label>시급 기준<select name="rateMode"><option value="minimum">연도별 최저시급 자동</option><option value="custom">맞춤 시급</option></select></label><label>시급(원)<input name="hourlyRate" type="number" min="1" step="1" required></label><label>주 약정 근무시간<input name="weeklyHours" type="number" min="0" max="40" step="0.01" required></label><label>근무 주기 시작일<input name="firstWeek" type="date" required></label><label>주휴일<select name="holidayDay" required><option value="">선택하세요</option>${["일", "월", "화", "수", "목", "금", "토"].map(d => `<option>${d}</option>`).join("")}</select></label><label>통상 근로자 주 근무일수<input name="normalDays" type="number" min="0.01" max="7" step="0.01" value="5" required></label><p>시작일부터 매주 반복되는 약정 시간을 설정합니다. 주휴수당은 주별 개근·재직 확인 후 비용에 합산됩니다.</p></fieldset><button id="employee-create" hidden>직원 등록</button><button type="button" id="employee-edit" class="secondary">선택 직원 수정</button></form></section>`}<section class="card"><h2>근무 기록</h2><p id="selected-employee"></p><form id="work-form"><label>근무일<input name="businessDate" type="date" required></label><label>시작<input name="startTime" type="time"></label><label>종료<input name="endTime" placeholder="18:00 또는 24:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00"></label><label>휴게(분)<input name="breakMinutes" type="number" min="0" max="1440" step="1" value="0" required></label>${staff ? "" : '<label>시급 기준<select name="rateMode"><option value="settings">직원 설정 · 없으면 최저시급</option><option value="minimum">근무 연도 최저시급</option><option value="custom">직접 입력</option><option value="legacy" hidden>기존 급여 설정 유지</option></select></label><label>적용 시급(원)<input name="hourlyRate" type="number" min="1" max="1000000000000" step="1" required readonly></label><p id="work-rate-hint" class="wide"></p>'}<label class="wide">메모<input name="note" maxlength="2000"></label><div class="form-actions"><button>저장</button><button id="work-reset" type="button" class="secondary">입력 지우기</button></div></form></section><section class="card"><h2>근무 내역</h2><div class="filters"><label>조회 월<input id="work-month" type="month" value="${date().slice(0,7)}"></label><button id="work-all" class="secondary" type="button" aria-pressed="false">전체 보기</button><button id="work-this-month" class="secondary" type="button">이번 달</button><p id="work-period" aria-live="polite"></p><label>정렬<select id="work-sort"><option value="newest">최근일</option><option value="oldest">최초일</option></select></label><button id="work-filter" class="secondary">조회</button></div><div id="work-scorecards" aria-live="polite"></div><div id="work-records"></div><button id="work-more" hidden class="secondary">더 보기</button></section>`;
+  root.innerHTML = `${staff ? "" : '<div id="employee-tabs" class="employee-tabs" role="tablist" aria-label="직원별 근무·급여"></div>'}${staff ? "" : `<section class="card"><div class="section-head"><h2>직원 관리</h2><button type="button" id="employee-new" class="secondary">신규 직원 추가</button></div><form id="employee-form"><label>이름<input name="name" maxlength="200" required></label><label>연결 계정<select name="linkedUserId"><option value="">계정 없이 관리</option></select></label><label>입사일<input name="hireDate" type="date"></label><label>퇴사일<input name="endDate" type="date"></label><fieldset id="employee-payroll" hidden disabled class="wide"><legend>시급 · 예상 근무 주기</legend><label>시급 기준<select name="rateMode"><option value="minimum">연도별 최저시급 자동</option><option value="custom">맞춤 시급</option></select></label><label>시급(원)<input name="hourlyRate" type="number" min="1" step="1" required></label><label>주 약정 근무시간<input name="weeklyHours" type="number" min="0" max="40" step="0.01" required></label><label>근무 주기 시작일<input name="firstWeek" type="date" required></label><label>주휴일<select name="holidayDay" required><option value="">선택하세요</option>${["일", "월", "화", "수", "목", "금", "토"].map(d => `<option>${d}</option>`).join("")}</select></label><label>통상 근로자 주 근무일수<input name="normalDays" type="number" min="0.01" max="7" step="0.01" value="5" required></label><p>시작일부터 매주 반복되는 약정 시간을 설정합니다. 주휴수당은 주별 개근·재직 확인 후 비용에 합산됩니다.</p></fieldset><button id="employee-create" hidden>직원 등록</button><button type="button" id="employee-edit" class="secondary">선택 직원 수정</button></form></section>`}<section class="card"><h2>근무 기록</h2><p id="selected-employee"></p><form id="work-form"><label>근무일<input name="businessDate" type="date" required></label><label>출근 (24시간제)<input name="startTime" type="text" inputmode="numeric" maxlength="5" placeholder="09:00" pattern="(?:[01][0-9]|2[0-3]):?[0-5][0-9]" title="00:00~23:59 또는 숫자 4자리"></label><label>퇴근 (24시간제)<input name="endTime" type="text" inputmode="numeric" maxlength="5" placeholder="18:00" pattern="(?:(?:[01][0-9]|2[0-3]):?[0-5][0-9]|24:?00)" title="00:00~24:00 또는 숫자 4자리"></label><p class="wide">시간은 숫자 4자리로 입력해도 됩니다. 예: 0900 → 09:00, 1830 → 18:30. 퇴근은 24:00도 가능합니다.</p><label>휴게(분)<input name="breakMinutes" type="number" min="0" max="1440" step="1" value="0" required></label>${staff ? "" : '<label>시급 기준<select name="rateMode"><option value="settings">직원 설정 · 없으면 최저시급</option><option value="minimum">근무 연도 최저시급</option><option value="custom">직접 입력</option><option value="legacy" hidden>기존 급여 설정 유지</option></select></label><label>적용 시급(원)<input name="hourlyRate" type="number" min="1" max="1000000000000" step="1" required readonly></label><p id="work-rate-hint" class="wide"></p>'}<label class="wide">메모<input name="note" maxlength="2000"></label><div class="form-actions"><button>저장</button><button id="work-reset" type="button" class="secondary">입력 지우기</button></div></form></section><section class="card"><h2>근무 내역</h2><div class="filters">${monthNavHTML("work")}<p id="work-period" class="period-caption" aria-live="polite"></p><label>정렬<select id="work-sort"><option value="newest">최근일</option><option value="oldest">최초일</option></select></label><button id="work-filter" class="secondary" hidden>조회</button></div><div id="work-scorecards" aria-live="polite"></div><div id="work-records"></div><button id="work-more" hidden class="secondary">더 보기</button></section>`;
+  const period = bindMonthNav(root,"work",{today:date,onChange:state=>{
+    cursor=null; refresh(); onPeriod(state);
+  }});
   const form = root.querySelector("#work-form"),
     records = root.querySelector("#work-records");
   form.elements.businessDate.value = date();
+  // A numeric mobile keyboard may not have a colon. Accept HHMM as well
+  // as HH:MM, then always send the existing canonical API format.
+  const normalizeTime = (value) => /^\d{4}$/.test(value)
+    ? value.slice(0, 2) + ":" + value.slice(2)
+    : value;
+  for (const key of ["startTime", "endTime"]) {
+    const input = form.elements[key];
+    input.addEventListener("blur", () => { input.value = normalizeTime(input.value); });
+  }
   form.oninput = () => dirty(true);
   function updateRate() {
     if (staff) return;
@@ -137,12 +151,8 @@ export function workScreen({
   function workCriteria() {
     const q=new URLSearchParams({sort:root.querySelector("#work-sort").value});
     if (!staff) q.set("employeeId",selected);
-    if (!allMonths) {
-      const month=root.querySelector("#work-month").value;
-      if (!/^\d{4}-\d{2}$/.test(month)) return null;
-      const [from,to]=monthRange(month+"-01");
-      q.set("from",from);q.set("to",to);
-    }
+    const {from,to}=period();
+    if (from && to) {q.set("from",from);q.set("to",to);}
     return q;
   }
   root.querySelector("#work-filter").insertAdjacentHTML("afterend",exportButton("work-xlsx"));
@@ -175,7 +185,7 @@ export function workScreen({
       root.querySelector("#work-more").hidden = true;
     }
 
-    root.querySelector("#work-period").textContent = allMonths ? "선택 직원의 모든 월 기록" : root.querySelector("#work-month").value + " 근무 기록";
+    root.querySelector("#work-period").textContent = period().all ? "선택 직원의 모든 월 기록" : period().month + " 근무 기록";
     if (append && cursor) q.set("cursor", cursor);
     try {
       const r = await api(base + resource + "?" + q);
@@ -210,7 +220,7 @@ export function workScreen({
   function draw() {
     records.innerHTML = rows.length
       ? `<div class="table-scroll"><table><thead><tr><th>날짜</th><th>시작</th><th>종료</th><th>휴게</th><th>적용 시급</th><th>기본급</th><th>메모</th><th>관리</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.businessDate}</td><td>${r.startTime || "미입력"}</td><td>${r.endTime || "미입력"}</td><td>${r.breakMinutes}분</td><td>${r.hourlyRate == null ? "기존 급여 기준" : r.hourlyRate.toLocaleString("ko-KR") + "원"}</td><td>${r.baseAmount == null ? "미확정" : r.baseAmount.toLocaleString("ko-KR") + "원"}</td><td>${escape(r.note)}</td><td><button class="text-button" data-edit="${r.id}">수정</button><button class="text-button danger" data-delete="${r.id}">삭제</button></td></tr>`).join("")}</tbody></table></div>`
-      : `<p class="empty">${allMonths ? '등록된 근무가 없습니다.' : '선택한 달의 근무 기록이 없습니다. 전체 보기로 다른 달의 기록을 확인할 수 있습니다.'}</p>`;
+      : `<p class="empty">${period().all ? '등록된 근무가 없습니다.' : '선택한 달의 근무 기록이 없습니다. 전체 보기로 다른 달의 기록을 확인할 수 있습니다.'}</p>`;
     root.querySelector("#work-more").hidden = !cursor;
     records.querySelectorAll("[data-edit]").forEach(
       (b) =>
@@ -259,6 +269,7 @@ export function workScreen({
     event.preventDefault();
     if (saving || (!staff && !selected)) return;
     const data = Object.fromEntries(new FormData(form));
+    for (const key of ["startTime", "endTime"]) data[key] = normalizeTime(data[key]);
     data.breakMinutes = Number(data.breakMinutes);
     if (staff) { if (!editing) data.rateMode = "settings"; }
     else if (data.rateMode === "legacy") { delete data.rateMode; delete data.hourlyRate; }
@@ -395,17 +406,9 @@ export function workScreen({
       }
     })();
   } else refresh();
-  function period(allMonthsValue) {
-    allMonths = allMonthsValue;
-    root.querySelector("#work-all").setAttribute("aria-pressed", String(allMonths));
-    root.querySelector("#work-month").disabled = allMonths;
-    cursor = null; refresh();
-  }
-  root.querySelector("#work-all").onclick = () => period(!allMonths);
-  root.querySelector("#work-this-month").onclick = () => { root.querySelector("#work-month").value = date().slice(0,7); period(false); };
-  root.querySelector("#work-month").onchange = () => period(false);
   root.querySelector("#work-sort").onchange = () => refresh();
   root.querySelector("#work-filter").onclick = () => refresh();
   root.querySelector("#work-more").onclick = () => refresh(true);
+  refresh.getPeriod=period;
   return refresh;
 }

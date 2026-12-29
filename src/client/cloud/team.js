@@ -16,6 +16,7 @@ export function teamScreen(options) {
     root: root.querySelector("#team-work"),
     dirty: track("work"),
     onSelect: (id) => refreshPayroll.selectEmployee?.(id),
+    onPeriod: (period) => refreshPayroll.setPeriod?.(period),
     onChange: () => { refreshPayroll(); refreshPayroll.reloadEmployees?.(); },
   });
   if (!staff) refreshPayroll = payrollScreen({
@@ -23,6 +24,7 @@ export function teamScreen(options) {
     root: root.querySelector("#team-payroll"),
     dirty: track("payroll"),
     embedded: true,
+    period: refreshWork.getPeriod(),
   });
   return () => Promise.all([refreshWork(), refreshPayroll()]);
 }
