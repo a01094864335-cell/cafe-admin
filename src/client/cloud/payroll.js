@@ -1,5 +1,5 @@
 import { exportButton, bindExport, rangeName, tab as sheetTab } from "./screen-export.js";
-import { minimumWage, seoulDate } from "../../shared/minimum-wage.js";
+import { minimumWage, seoulDate, monthRange } from "../../shared/minimum-wage.js";
 import { scorecards } from "./scorecards.js";
 export function payrollScreen({
   root,
@@ -12,6 +12,7 @@ export function payrollScreen({
   canLeave,
   dashboard = false,
   embedded = false,
+  period = null,
 }) {
   const base = `/api/v1/cafes/${cafe.id}/`,
     today = seoulDate();
@@ -22,18 +23,21 @@ export function payrollScreen({
     editing = null;
   const input = (name, label, type = "text", value = "", extra = "") =>
     `<label>${label}<input name="${name}" type="${type}" value="${value}" ${extra}></label>`;
-  root.innerHTML = `<section class="card"><h2>${dashboard ? "카페 손익" : "급여 집계"}</h2><div class="filters"><label>시작일<input id="summary-from" type="date" value="${today.slice(0, 7)}-01"></label><label>종료일<input id="summary-to" type="date" value="${today}"></label><label>정렬<select id="payroll-sort"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="summary-refresh" class="secondary">조회</button></div><div id="payroll-scorecards" aria-live="polite"></div><div id="summary"></div></section>${dashboard ? "" : `<section class="card"><h2>직원별 급여 설정</h2><label ${embedded ? "hidden" : ""}>직원<select id="payroll-employee"></select></label><p>급여 기준은 적용 기간별로 관리합니다. 설정이 없거나 확인되지 않은 항목은 미확정으로 표시합니다.</p><div id="settings-list"></div><form id="settings-form">${input("effectiveFrom", "적용 시작일", "date", today, "required")}${input("effectiveTo", "적용 종료일", "date")}${input("firstWeek", "첫 주 시작일", "date")}${input("weeklyHours", "주 약정 시간", "number", "20", 'min="0" step="0.01" required')}<label>주휴일<select name="holidayDay"><option value="">미설정</option>${["일", "월", "화", "수", "목", "금", "토"].map((d) => `<option>${d}</option>`).join("")}</select></label>${input("normalDays", "통상 근로 일수", "number", "5", 'min="0.01" max="7" step="0.01" required')}${input("calculationStart", "계산 시작일", "date", today.slice(0, 4) + "-01-01", "required")}${input("calculationEnd", "계산 종료일", "date", today.slice(0, 4) + "-12-31", "required")}<label>시급 입력 방식<select name="rateMode"><option value="minimum">최저시급 기본값</option><option value="custom">직접 입력 · 저장된 시급</option></select></label><label class="wide">연도별 시급(원)<textarea name="rates" rows="3" required placeholder='{"2026":10000}'>${escape(JSON.stringify({ [today.slice(0, 4)]: minimumWage(today) }))}</textarea></label><div class="form-actions"><button>설정 저장</button><button type="button" id="settings-new" class="secondary">새 기간</button></div></form></section><section class="card"><h2>주별 확인</h2><form id="weekly-form">${input("week", "주 시작일", "date", "", "required")}${input("agreedHours", "약정 시간(빈칸=설정값)", "number", "", 'min="0" step="0.01"')}<label>확인<select name="confirmation">${["미확인", "개근·재직 확인", "결근", "검토필요"].map((v) => `<option>${v}</option>`).join("")}</select></label>${input("note", "메모")}<button type="button" id="weekly-load" class="secondary">불러오기</button><button>확인 저장</button></form></section><section class="card"><h2>월별 기타 수당</h2><form id="extra-form">${input("month", "대상 월", "month", today.slice(0, 7), "required")}${input("amount", "수당(원)", "number", "", 'step="1"')}<button type="button" id="extra-load" class="secondary">불러오기</button><button>수당 저장</button></form></section>`}`;
+  root.innerHTML = `<section class="card"><h2>${dashboard ? "카페 손익" : "급여 집계"}</h2><div class="filters">${embedded ? '<p id="payroll-period" class="period-caption" aria-live="polite"></p>' : `<label>시작일<input id="summary-from" type="date" value="${today.slice(0, 7)}-01"></label><label>종료일<input id="summary-to" type="date" value="${monthRange(today)[1]}"></label>`}<label>정렬<select id="payroll-sort"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="summary-refresh" class="secondary">조회</button></div><div id="payroll-scorecards" aria-live="polite"></div><div id="summary"></div></section>${dashboard ? "" : `<section class="card"><h2>직원별 급여 설정</h2><label ${embedded ? "hidden" : ""}>직원<select id="payroll-employee"></select></label><p>급여 기준은 적용 기간별로 관리합니다. 설정이 없거나 확인되지 않은 항목은 미확정으로 표시합니다.</p><div id="settings-list"></div><form id="settings-form">${input("effectiveFrom", "적용 시작일", "date", today, "required")}${input("effectiveTo", "적용 종료일", "date")}${input("firstWeek", "첫 주 시작일", "date")}${input("weeklyHours", "주 약정 시간", "number", "20", 'min="0" step="0.01" required')}<label>주휴일<select name="holidayDay"><option value="">미설정</option>${["일", "월", "화", "수", "목", "금", "토"].map((d) => `<option>${d}</option>`).join("")}</select></label>${input("normalDays", "통상 근로 일수", "number", "5", 'min="0.01" max="7" step="0.01" required')}${input("calculationStart", "계산 시작일", "date", today.slice(0, 4) + "-01-01", "required")}${input("calculationEnd", "계산 종료일", "date", today.slice(0, 4) + "-12-31", "required")}<label>시급 입력 방식<select name="rateMode"><option value="minimum">최저시급 기본값</option><option value="custom">직접 입력 · 저장된 시급</option></select></label><label class="wide">연도별 시급(원)<textarea name="rates" rows="3" required placeholder='{"2026":10000}'>${escape(JSON.stringify({ [today.slice(0, 4)]: minimumWage(today) }))}</textarea></label><div class="form-actions"><button>설정 저장</button><button type="button" id="settings-new" class="secondary">새 기간</button></div></form></section><section class="card"><h2>주별 확인</h2><form id="weekly-form">${input("week", "주 시작일", "date", "", "required")}${input("agreedHours", "약정 시간(빈칸=설정값)", "number", "", 'min="0" step="0.01"')}<label>확인<select name="confirmation">${["미확인", "개근·재직 확인", "결근", "검토필요"].map((v) => `<option>${v}</option>`).join("")}</select></label>${input("note", "메모")}<button type="button" id="weekly-load" class="secondary">불러오기</button><button>확인 저장</button></form></section><section class="card"><h2>월별 기타 수당</h2><form id="extra-form">${input("month", "대상 월", "month", today.slice(0, 7), "required")}${input("amount", "수당(원)", "number", "", 'step="1"')}<button type="button" id="extra-load" class="secondary">불러오기</button><button>수당 저장</button></form></section>`}`;
   let read=0,snapshot=null;
+  const criteria=()=>embedded
+    ? (period?.all ? {all:true,from:"",to:""} : {all:false,from:period.from,to:period.to})
+    : {all:false,from:root.querySelector("#summary-from").value,to:root.querySelector("#summary-to").value};
   if (!dashboard) root.querySelector("#summary-refresh").insertAdjacentHTML("afterend",exportButton("payroll-xlsx"));
   const button=root.querySelector("#payroll-xlsx");
   if (button) {
     button.disabled=true;
     bindExport(button,{valid,status,prepare:()=>{
       const s=snapshot;
-      if (!s || s.employee!==selected || s.from!==root.querySelector("#summary-from").value || s.to!==root.querySelector("#summary-to").value)
+      if (!s || s.employee!==selected || s.criteria!==JSON.stringify(criteria()))
         throw Error("직원과 기간을 먼저 조회해 주세요.");
       const em=s.rows;
-      return {name:"급여 집계_"+(em[0]?.name || "직원")+"_"+rangeName(s.from,s.to),sheets:[
+      return {name:"급여 집계_"+(em[0]?.name || "직원")+"_"+rangeName(s.all?"":s.from,s.all?"":s.to),sheets:[
         sheetTab("급여 집계",["직원","시작일","종료일","기본급","주휴수당","기타 수당","세전 합계","상태"],em,
           e=>[e.name,s.from,s.to,e.base,e.holiday,e.extra,e.total,e.pending?"미확정":"확인됨"]),
         {name:"급여 계산 상세",rows:[["직원","근무일","근무시간","기본급","비고"],...em.flatMap(e=>e.work.map(w=>[e.name,w.businessDate,w.hours,w.base,w.notice]))]},
@@ -45,15 +49,21 @@ export function payrollScreen({
     snapshot=null;
     if (button) {button.disabled=true;button.clearExport();}
     const ticket = ++read;
+    const scope=criteria();
+    if (embedded) {
+      root.querySelector("#payroll-period").textContent=scope.all?"전체 기간 · 근무 내역과 동일한 기준":period.month+" 급여 집계 · 근무 내역과 동일한 기준";
+      root.querySelector("#summary").replaceChildren();
+      root.querySelector("#payroll-scorecards").replaceChildren();
+    }
     if (!dashboard && !selected) { root.querySelector("#summary").innerHTML = '<p class="empty">직원을 추가하고 선택해 주세요.</p>'; return; }
     try {
-      const from = root.querySelector("#summary-from").value,
-        to = root.querySelector("#summary-to").value,
+      const {from,to}=scope,
+        query=scope.all ? "all=1&employeeId="+encodeURIComponent(selected) : `from=${from}&to=${to}`,
         r = (
           await api(
             base +
               (dashboard ? "dashboard" : "payroll") +
-              `?from=${from}&to=${to}`,
+              "?"+query,
           )
         ).data;
       if (!valid() || ticket !== read) return;
@@ -106,12 +116,12 @@ export function payrollScreen({
             `<details><summary>${escape(e.name)} 계산 상세</summary><ul>${e.work.map((w) => `<li>${w.businessDate} · ${w.hours ?? "미입력"}시간 · ${w.base ?? "미확정"}원 · ${escape(w.notice)}</li>`).join("")}${e.weekly.map((w) => `<li>${w.date} 주 · ${escape(w.status)} · ${w.amount ?? "미확정"}원</li>`).join("")}</ul></details>`,
           );
       if (button) {
-        snapshot={employee:selected,from,to,rows:r.employees};
+        snapshot={employee:selected,from:r.from,to:r.to,all:scope.all,criteria:JSON.stringify(scope),rows:r.employees};
         button.disabled=false;
       }
       status("선택 기간의 최신 집계입니다.");
     } catch (e) {
-      if (valid()) {
+      if (valid() && ticket === read) {
         root.querySelector("#payroll-scorecards")?.replaceChildren();
         if (["FORBIDDEN", "NOT_FOUND", "UNAUTHENTICATED"].includes(e.code))
           { root.querySelector("#summary").replaceChildren(); root.querySelector("#payroll-scorecards").replaceChildren(); }
@@ -349,6 +359,7 @@ export function payrollScreen({
     refresh.reloadEmployees = loadEmployees;
     loadEmployees();
   }
+  refresh.setPeriod=(value)=>{period=value;refresh();};
   refresh();
   return refresh;
 }

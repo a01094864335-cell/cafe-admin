@@ -405,3 +405,18 @@ details li {
 .employee-tabs [aria-selected="true"], #work-all[aria-pressed="true"] { background: #244d3d; color: white; }
 #team-work, #team-payroll { min-width: 0; }
 [hidden] { display: none !important; }
+
+/* Month navigation fits a mobile row without native date pickers. */
+.month-nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.month-nav button { min-height:44px; white-space:nowrap; }
+.month-nav .month-arrow { min-width:44px; padding:4px 10px; font-size:24px; line-height:1; }
+.month-nav .month-center { min-width:128px; padding:10px 12px; }
+.month-nav .month-all { margin-left:4px; padding:10px 12px; }
+.month-nav .month-all[aria-pressed="true"] { color:white; background:#244d3d; border-color:#244d3d; }
+.month-nav .month-arrow:disabled { cursor:default; }
+.period-caption { color:#57665d; font-size:13px; margin:0; }
+@media (max-width:600px) {
+  .month-nav { width:100%; }
+  .month-nav .month-center { flex:1 0 auto; min-width:112px; }
+  .month-nav .month-all { margin-left:0; }
+}

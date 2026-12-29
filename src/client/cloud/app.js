@@ -1,5 +1,5 @@
 import { exportButton, bindExport, collectRows, rangeName, tab as sheetTab } from "./screen-export.js";
-import { monthRange } from "../../shared/minimum-wage.js";
+import { monthNavHTML, bindMonthNav } from "./month-nav.js";
 import { scorecards } from "./scorecards.js";
 import { costCategories } from "../../shared/cost-categories.js";
 import { createApi } from "./http.js";
@@ -327,9 +327,10 @@ async function renderView(retainLedger = null) {
     });
     return;
   }
+  const hasMonthFilter = view === "sales" || isCost();
   el.innerHTML =
     salesForm() +
-    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters"><label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button></div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
+    `<section class="card"><div class="section-head"><h2>${labels[view]} 내역</h2><div class="filters">${hasMonthFilter ? monthNavHTML("ledger") + '<input id="from" type="hidden"><input id="to" type="hidden">' : '<label>시작일<input id="from" type="date"></label><label>종료일<input id="to" type="date"></label>'}${isCost() ? `<label>카테고리<select id="category-filter"><option value="">전체 카테고리</option>${costCategories.map(c => `<option>${escape(c)}</option>`).join("")}</select></label>` : ""}<label>정렬<select id="sort-filter"><option value="newest">최근일</option><option value="oldest">최초일</option><option value="highest">최고액</option><option value="lowest">최소액</option></select></label><button id="filter" class="secondary">조회</button></div></div><div id="list-scorecards" aria-live="polite"></div><div id="records"></div><button id="more" class="secondary" hidden>더 보기</button></section>`;
   const form = document.querySelector("#sale-form");
   if (view === "purchases") {
     const ticket = generation;
@@ -378,19 +379,20 @@ async function renderView(retainLedger = null) {
     document.querySelector("#form-title").textContent = labels[view] + " 기록";
   };
   const filterButton = el.querySelector("#filter");
-  const hasMonthFilter = view === "sales" || isCost();
-  if (hasMonthFilter) filterButton.insertAdjacentHTML("afterend",'<button id="ledger-month" class="secondary" type="button">이번 달</button><button id="ledger-all" class="secondary" type="button">전체 보기</button>');
   filterButton.parentElement.insertAdjacentHTML("beforeend",exportButton("ledger-xlsx"));
-  const setPeriod = (month) => {
-    const now = new Date().toLocaleDateString("sv-SE",{timeZone:current.timezone});
-    const [from,to] = month ? monthRange(now) : ["",""];
-    el.querySelector("#from").value=from;
-    el.querySelector("#to").value=to;
-  };
   if (hasMonthFilter) {
-    setPeriod(true);
-    el.querySelector("#ledger-month").onclick=()=>{setPeriod(true);refresh();};
-    el.querySelector("#ledger-all").onclick=()=>{setPeriod(false);refresh();};
+    const setPeriod = ({from,to}) => {
+      el.querySelector("#from").value=from;
+      el.querySelector("#to").value=to;
+    };
+    const period=bindMonthNav(el,"ledger",{
+      today:()=>new Date().toLocaleDateString("sv-SE",{timeZone:current.timezone}),
+      initialMonth:retainLedger?.get("from")?.slice(0,7),
+      initialAll:!!retainLedger && !retainLedger.get("from") && !retainLedger.get("to"),
+      onChange:state=>{setPeriod(state);refresh();},
+    });
+    setPeriod(period());
+    filterButton.hidden=true;
   }
   if (retainLedger) {
     for (const [id,key] of [["from","from"],["to","to"],["sort-filter","sort"],["category-filter","category"]]) {
@@ -604,7 +606,7 @@ async function saveSale(event) {
     else await refresh();
     const from=criteria.get("from"),to=criteria.get("to");
     const outside=(from && data.businessDate<from) || (to && data.businessDate>to);
-    status(outside ? "저장했습니다. 조회 기간 밖의 기록입니다. 날짜 범위를 바꾸면 볼 수 있어요." : "저장했습니다.");
+    status(outside ? "저장했습니다. 조회 기간 밖의 기록입니다. 조회 월을 이동하거나 전체 보기에서 확인할 수 있어요." : "저장했습니다.");
   } catch (e) {
     if (ticket === generation) status(e.message, true);
   } finally {

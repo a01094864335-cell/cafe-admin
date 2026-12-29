@@ -302,3 +302,22 @@ test("dashboard flow reconciles base wages, confirmed holiday pay and month-end 
     403,
   );
 });
+
+
+test("all employee payroll spans calendar years and includes monthly extras, not other employees", async t=>{
+  const {request}=await setup(t);
+  for (const [businessDate,hourlyRate] of [["2024-11-30",10000],["2027-01-10",11000]]) {
+    ok(await request("u1",base+"work-logs","POST",{employeeId:"e1",businessDate,startTime:"09:00",endTime:"11:00",breakMinutes:0,rateMode:"custom",hourlyRate}),201);
+  }
+  ok(await request("u1",base+"employees/e1/payroll-extras/2025-02","PUT",{amount:1234}));
+  const another=ok(await request("u1",base+"employees","POST",{name:"별도 직원"}),201);
+  ok(await request("u1",base+"work-logs","POST",{employeeId:another.id,businessDate:"2023-01-01",startTime:"09:00",endTime:"10:00",breakMinutes:0,rateMode:"custom",hourlyRate:50000}),201);
+  const result=ok(await request("u1",base+"payroll?all=1&employeeId=e1"));
+  assert.equal(result.from,"2024-11-01");assert.equal(result.to,"2027-01-31");
+  assert.equal(result.employees.length,1);
+  assert.equal(result.employees[0].base,42000);assert.equal(result.employees[0].extra,1234);assert.equal(result.total,43234);
+  assert.deepEqual(result.employees[0].work.map(w=>w.businessDate),["2024-11-30","2027-01-10"]);
+  assert.equal((await request("u1",base+"payroll?from=2024-11-01&to=2027-01-31")).status,400);
+  assert.equal((await request("u1",base+"payroll?all=1&employeeId=missing")).status,404);
+  assert.equal((await request("u1","/api/v1/cafes/b/payroll?all=1&employeeId=e1")).status,403);
+});
