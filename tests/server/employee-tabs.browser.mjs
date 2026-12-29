@@ -133,6 +133,24 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     await page.goto(origin+"/cloud");
     const dashboard=await download("#dashboard-xlsx");
     assert.match(dashboard,/일별 흐름/);
+    assert.equal(await page.locator("#dashboard-month").innerText(),"2026년 12월");
+    assert.match(dashboard,/2026-12-01/);assert.match(dashboard,/2026-12-31/);
+    await page.locator("#dashboard-prev").click();
+    const prevDashboard=await download("#dashboard-xlsx");
+    assert.match(prevDashboard,/2026-11-01/);assert.match(prevDashboard,/2026-11-30/);
+    await page.locator("#dashboard-next").click(); await page.locator("#dashboard-next").click();
+    const nextDashboard=await download("#dashboard-xlsx");assert.match(nextDashboard,/2027-01-01/);assert.match(nextDashboard,/2027-01-31/);
+    await page.locator("#dashboard-all").click();
+    const allDashboard=await download("#dashboard-xlsx");
+    assert.match(allDashboard,/2026-11-12/);assert.match(allDashboard,/2026-12-12/);assert.match(allDashboard,/2027-01-12/);
+    assert.equal(await page.locator("#dashboard-month").innerText(),"전체 기간");
+    await page.locator("#dashboard-month").click();
+    await page.locator(".cloud-dashboard .stats").waitFor();
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    await page.screenshot({path:"/tmp/cafe-dashboard-month-mobile.png",fullPage:true});
+    await page.setViewportSize({width:1360,height:960});
+
     for (const view of ["purchases","expenses"]) {
       await page.locator("[data-view="+view+"]").click();
       assert.equal(await page.locator("#from").inputValue(),"2026-12-01");

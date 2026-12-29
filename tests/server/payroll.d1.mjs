@@ -321,3 +321,31 @@ test("all employee payroll spans calendar years and includes monthly extras, not
   assert.equal((await request("u1",base+"payroll?all=1&employeeId=missing")).status,404);
   assert.equal((await request("u1","/api/v1/cafes/b/payroll?all=1&employeeId=e1")).status,403);
 });
+
+
+test("dashboard all includes multi-year sales, costs, work and month-end extras in the same snapshot", async t=>{
+  const {request}=await setup(t);
+  for (const [resource,businessDate,data] of [
+    ["sales","2024-11-30",{card:20000}],
+    ["sales","2027-01-01",{cash:40000}],
+    ["purchases","2025-02-01",{item:"원두",amount:5000}],
+    ["expenses","2027-01-01",{item:"장비",amount:3000}],
+    ["other-incomes","2024-12-01",{item:"별도 수입",amount:1234}],
+    ["work-logs","2024-12-01",{employeeId:"e1",startTime:"09:00",endTime:"10:00",breakMinutes:0,rateMode:"custom",hourlyRate:10000}],
+    ["work-logs","2027-01-01",{employeeId:"e1",startTime:"09:00",endTime:"11:00",breakMinutes:0,rateMode:"custom",hourlyRate:11000}],
+  ]) ok(await request("u1",base+resource,"POST",{businessDate,...data}),201);
+  ok(await request("u1",base+"employees/e1/payroll-extras/2025-02","PUT",{amount:1234}));
+  const all=ok(await request("u1",base+"dashboard?all=1"));
+  assert.equal(all.from,"2024-11-01");assert.equal(all.to,"2027-01-31");
+  assert.equal(all.revenue,180000); // 120,000 seeded sales + 60,000 new
+  assert.equal(all.other,1234);assert.equal(all.purchases,5000);assert.equal(all.expenses,3000);
+  assert.equal(all.wages,33234);
+  assert.equal(all.income-all.cost,all.profit);
+  assert.equal(all.daily.reduce((sum,r)=>sum+r.income,0),all.income);
+  assert.equal(all.daily.reduce((sum,r)=>sum+r.cost,0),all.cost);
+  assert.ok(all.daily.some(r=>r.date==="2025-02-28"&&r.cost===1234));
+  const jan=ok(await request("u1",base+"dashboard?from=2027-01-01&to=2027-01-31"));
+  assert.equal(jan.revenue,40000);assert.equal(jan.wages,22000);
+  assert.equal((await request("u1",base+"dashboard?all=1&from=2027-01-01")).status,400);
+  assert.equal((await request("u1","/api/v1/cafes/b/dashboard?all=1")).status,403);
+});

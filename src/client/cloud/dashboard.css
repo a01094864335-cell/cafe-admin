@@ -34,23 +34,12 @@
   padding-bottom: 20px;
   margin-bottom: 24px;
 }
-.cloud-dashboard .range-picker label {
-  flex-direction: row;
-  align-items: center;
-  font-size: 11px;
-  color: #92979d;
-  gap: 9px;
+.cloud-dashboard .range-picker > button {
+  min-height:44px;
 }
-.cloud-dashboard .range-picker input {
-  width: 145px;
-  height: 35px;
-  padding: 6px;
-  border-color: var(--border);
-}
-.cloud-dashboard .range-picker button {
-  font-size: 11px;
-  height: 35px;
-  padding: 7px 12px;
+.cloud-dashboard .range-picker .month-nav { width:auto; }
+@media (max-width:600px) {
+  .cloud-dashboard .range-picker .month-nav { width:100%; }
 }
 .cloud-dashboard .range-picker small {
   margin-left: auto;
