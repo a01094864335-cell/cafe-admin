@@ -252,9 +252,10 @@ test(
     await owner.locator("#import-commit").click();
     await owner.getByText("장부에 적용했습니다.", { exact: true }).waitFor();
     await owner.locator("[data-view=dashboard]").click();
-    await owner.locator("#summary-from").fill("2026-10-01");
-    await owner.locator("#summary-to").fill("2026-10-31");
-    await owner.getByRole("button", { name: "기간 적용", exact: true }).click();
+    await owner.clock.setFixedTime(new Date("2026-10-17T12:00:00Z"));
+    await owner.locator("#dashboard-month").click();
+    assert.equal(await owner.locator("#dashboard-month").innerText(),"2026년 10월");
+    assert.equal(await owner.locator("#dashboard-period input[type=date]").count(),0);
     await owner.locator(".stat-value").filter({ hasText: "110,000" }).waitFor();
     await owner.locator(".flow-chart svg").waitFor();
     assert.match(await owner.locator(".insight-row").innerText(), /3건의 구매/);
@@ -262,22 +263,22 @@ test(
     assert.equal(await owner.locator("#dashboard-ledger tbody tr").count(), 2);
     await owner.locator('[data-tab="sale"]').click();
     assert.equal(await owner.locator("#dashboard-ledger tbody tr").count(), 4);
-    await owner.getByRole("button", { name: "전체 기록", exact: true }).click();
-    await owner
-      .getByText("선택 기간의 최신 집계입니다.", { exact: true })
-      .waitFor();
-    assert.equal(
-      await owner.locator("#summary-from").inputValue(),
-      "2026-10-01",
-    );
-    assert.equal(await owner.locator("#summary-to").inputValue(), "2026-10-04");
-    await owner.locator("#summary-to").fill("2026-10-31");
-    await owner.getByRole("button", { name: "기간 적용", exact: true }).click();
+    await owner.locator("#dashboard-all").click();
+    await owner.locator(".stat-value").filter({hasText:"110,000"}).waitFor();
+    assert.equal(await owner.locator("#dashboard-month").innerText(),"전체 기간");
+    await owner.locator("#dashboard-month").click();
+    await owner.locator("#dashboard-prev").click();
+    assert.equal(await owner.locator("#dashboard-month").innerText(),"2026년 9월");
+    await owner.locator(".stat-value").first().waitFor();
+    assert.equal(await owner.locator(".stat-value").first().innerText(),"—");
+    await owner.locator("#dashboard-next").click();
+    await owner.locator(".stat-value").filter({hasText:"110,000"}).waitFor();
     await owner.locator(".flow-chart svg").waitFor();
     await owner.screenshot({
       path: "/tmp/cafe-dashboard-desktop.png",
       fullPage: true,
     });
+    await owner.clock.setFixedTime(new Date());
     await owner.locator("[data-view=transfer]").click();
     await owner.getByRole("button", { name: "구글 시트 만들고 연결", exact: true }).waitFor();
     await owner.getByText("아직 연결된 시트가 없습니다.", { exact: false }).waitFor();

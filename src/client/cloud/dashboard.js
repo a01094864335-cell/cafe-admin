@@ -1,10 +1,20 @@
 import { exportButton, bindExport, rangeName, tab as sheetTab } from "./screen-export.js";
 import "./dashboard.css";
+import { monthNavHTML, bindMonthNav } from "./month-nav.js";
 const number = (n) => Number(n).toLocaleString("ko-KR");
 const won = (n) => number(n) + "원";
 const day = (date) => Date.parse(date + "T12:00:00Z");
 
 export function flowChart(daily) {
+  const monthly = daily.length > 366 || (daily.length>1 && day(daily.at(-1).date)-day(daily[0].date)>366*86400000);
+  if (monthly) {
+    const byMonth=new Map();
+    for (const row of daily) {
+      const month=row.date.slice(0,7), point=byMonth.get(month)??{date:month+"-01",income:0,cost:0};
+      point.income+=row.income;point.cost+=row.cost;byMonth.set(month,point);
+    }
+    daily=[...byMonth.values()];
+  }
   if (!daily.length)
     return '<div class="chart-empty"><span>아직 흐름을 그릴 기록이 없어요.</span><small>선택한 기간의 매출과 비용을 기록해 주세요.</small></div>';
   let income = 0,
@@ -57,7 +67,7 @@ export function flowChart(daily) {
     })
     .join(
       "",
-    )}<path d="${line("income")} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#cloud-flow-fill)"/><path d="${line("cost")}" fill="none" stroke="#9aa4b2" stroke-width="2" stroke-dasharray="5 5"/><path d="${line("income")}" fill="none" stroke="#15966d" stroke-width="2.5" stroke-linejoin="round"/>${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.income)}" r="${points.length < 20 ? 4 : 2}" fill="#15966d" stroke="white" stroke-width="2"><title>${p.date} · 누적 수익 ${won(p.income)} · 누적 비용 ${won(p.cost)}</title></circle>`).join("")}${labels.map((date) => `<text x="${points.length === 1 ? x(0) : 66 + (904 * (day(date) - day(points[0].date))) / (day(points.at(-1).date) - day(points[0].date))}" y="237" text-anchor="middle" class="chart-text">${date.slice(5).replace("-", ".")}</text>`).join("")}</svg></div><div class="flow-caption"><span>기록일 기준 누적 · ${daily[0].date} — ${daily.at(-1).date}</span><span>미입력일 제외 · 월 기타수당은 월말 반영</span></div>`;
+    )}<path d="${line("income")} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z" fill="url(#cloud-flow-fill)"/><path d="${line("cost")}" fill="none" stroke="#9aa4b2" stroke-width="2" stroke-dasharray="5 5"/><path d="${line("income")}" fill="none" stroke="#15966d" stroke-width="2.5" stroke-linejoin="round"/>${points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.income)}" r="${points.length < 20 ? 4 : 2}" fill="#15966d" stroke="white" stroke-width="2"><title>${p.date} · 누적 수익 ${won(p.income)} · 누적 비용 ${won(p.cost)}</title></circle>`).join("")}${labels.map((date) => `<text x="${points.length === 1 ? x(0) : 66 + (904 * (day(date) - day(points[0].date))) / (day(points.at(-1).date) - day(points[0].date))}" y="237" text-anchor="middle" class="chart-text">${monthly ? date.slice(0,7).replace("-", ".") : date.slice(5).replace("-", ".")}</text>`).join("")}</svg></div><div class="flow-caption"><span>${monthly?"월별":"기록일"} 기준 누적 · ${monthly?daily[0].date.slice(0,7):daily[0].date} — ${monthly?daily.at(-1).date.slice(0,7):daily.at(-1).date}</span><span>미입력일 제외 · 월 기타수당은 월말 반영</span></div>`;
 }
 
 export function dashboardScreen({
@@ -71,18 +81,15 @@ export function dashboardScreen({
   range,
   onRange,
 }) {
-  const today = new Date().toLocaleDateString("sv-SE", {
-    timeZone: cafe.timezone,
-  });
-  const monthEnd = (date) => {
-    const [y, m] = date.split("-").map(Number);
-    return date.slice(0, 7) + "-" + new Date(Date.UTC(y, m, 0)).getUTCDate();
-  };
+  const today=()=>new Date().toLocaleDateString("sv-SE",{timeZone:cafe.timezone});
   let read = 0,
     summary = null,
     tab = "all",
     ledgerSort = "newest";
-  root.innerHTML = `<div class="cloud-dashboard"><div class="heading"><div><p class="eyebrow">OVERVIEW</p><h1>가게의 흐름을 한눈에</h1><p class="sub">매일 쌓이는 기록에서, 운영의 다음 한 걸음을 찾으세요.</p></div><button id="dashboard-record">기록</button></div><form id="dashboard-period" class="range-picker"><label>시작일<input id="summary-from" type="date" value="${escape(range?.from ?? today.slice(0, 7) + "-01")}" required></label><span>~</span><label>종료일<input id="summary-to" type="date" value="${escape(range?.to ?? monthEnd(today))}" required></label><button type="submit" class="secondary">기간 적용</button><button type="button" id="dashboard-month" class="ghost">이번 달</button><button type="button" id="dashboard-all" class="ghost">전체 기록</button><small>선택 기간 · 최대 1년</small></form><div id="dashboard-result" aria-live="polite"><div class="chart-empty">공유 장부의 최신 집계를 불러오는 중입니다.</div></div></div>`;
+  root.innerHTML = `<div class="cloud-dashboard"><div class="heading"><div><p class="eyebrow">OVERVIEW</p><h1>가게의 흐름을 한눈에</h1><p class="sub">매일 쌓이는 기록에서, 운영의 다음 한 걸음을 찾으세요.</p></div><button id="dashboard-record">기록</button></div><div id="dashboard-period" class="range-picker">${monthNavHTML("dashboard")}<small id="dashboard-range-label" aria-live="polite"></small></div><div id="dashboard-result" aria-live="polite"><div class="chart-empty">공유 장부의 최신 집계를 불러오는 중입니다.</div></div></div>`;
+  const period=bindMonthNav(root,"dashboard",{today,
+    initialMonth:range?.month || range?.from?.slice(0,7), initialAll:range?.all===true,
+    onChange:()=>refresh()});
   const choices = [
     ["sales", "일별 매출", "카드 · 현금 · 계좌이체"],
     ["purchases", "매입", "원두 · 식재료 · 상품 구매"],
@@ -173,40 +180,34 @@ export function dashboardScreen({
     );
     ledger();
   }
-  el("dashboard-all").insertAdjacentHTML("afterend",exportButton("dashboard-xlsx"));
+  el("dashboard-period").insertAdjacentHTML("beforeend",exportButton("dashboard-xlsx"));
   const exportDashboard=el("dashboard-xlsx");
   exportDashboard.disabled=true;
   bindExport(exportDashboard,{valid,status,prepare:()=>{
     const r=summary;
-    if (!r || r.from!==el("summary-from").value || r.to!==el("summary-to").value) throw Error("선택 기간을 먼저 적용해 주세요.");
-    return {name:"대시보드_"+rangeName(r.from,r.to),sheets:[
+    if (!r) throw Error("선택 기간을 먼저 조회해 주세요.");
+    return {name:"대시보드_"+rangeName(period().all?"":r.from,period().all?"":r.to),sheets:[
       {name:"운영 요약",rows:[["시작일","종료일","매출","기타 수입","매입","비용","급여","운영 잔액","급여 상태"],
         [r.from,r.to,r.revenue,r.other,r.purchases,r.expenses,r.wages,r.profit,r.pending?"미확정":"확인됨"]]},
       sheetTab("일별 흐름",["날짜","수익","비용"],r.daily,d=>[d.date,d.income,d.cost]),
     ]};
   }});
   async function refresh() {
-    const ticket = ++read,
-      from = el("summary-from").value,
-      to = el("summary-to").value;
-    if (!from || !to || from > to || day(to) - day(from) > 366 * 86400000) {
-      status(
-        "시작일과 종료일을 확인해 주세요. 조회 기간은 최대 1년입니다.",
-        true,
-      );
-      return;
-    }
+    const ticket=++read, scope=period(),{from,to}=scope;
+    const query=scope.all?"all=1":`from=${from}&to=${to}`;
+    el("dashboard-range-label").textContent=scope.all?"모든 기록 조회 중":`${from} ~ ${to}`;
+    onRange(scope);
     // Clear old values immediately so a new period never labels stale totals.
     summary = null; exportDashboard.disabled=true; exportDashboard.clearExport();
     el("dashboard-result").innerHTML =
       '<div class="chart-empty">공유 장부의 최신 집계를 불러오는 중입니다.</div>';
     try {
       const r = (
-        await api(`/api/v1/cafes/${cafe.id}/dashboard?from=${from}&to=${to}&sort=${ledgerSort}`)
+        await api(`/api/v1/cafes/${cafe.id}/dashboard?${query}&sort=${ledgerSort}`)
       ).data;
       if (!valid() || ticket !== read) return;
       summary = r; exportDashboard.disabled=false;
-      onRange({ from, to });
+      el("dashboard-range-label").textContent=`${r.from} ~ ${r.to}`;
       render(r);
       el("dashboard-sort").value = ledgerSort;
       el("dashboard-sort").onchange = event => { ledgerSort = event.target.value; refresh(); };
@@ -218,32 +219,6 @@ export function dashboardScreen({
       status(e.message, true);
     }
   }
-  el("dashboard-period").onsubmit = (e) => {
-    e.preventDefault();
-    refresh();
-  };
-  el("dashboard-month").onclick = () => {
-    el("summary-from").value = today.slice(0, 7) + "-01";
-    el("summary-to").value = monthEnd(today);
-    refresh();
-  };
-  el("dashboard-all").onclick = () => {
-    if (!summary?.bounds.first) {
-      status("아직 등록된 기록이 없습니다.");
-      return;
-    }
-    const { first, last } = summary.bounds;
-    if (day(last) - day(first) > 366 * 86400000) {
-      status(
-        "전체 기록이 1년을 초과합니다. 시작일과 종료일로 조회 기간을 선택해 주세요.",
-        true,
-      );
-      return;
-    }
-    el("summary-from").value = first;
-    el("summary-to").value = last;
-    refresh();
-  };
   bindNavigation();
   refresh();
   return refresh;
