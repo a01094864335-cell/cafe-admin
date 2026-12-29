@@ -186,12 +186,44 @@ test("employee tabs, Seoul months, annual and manual rates, persistence and mobi
     await work.locator('[name=rateMode]').selectOption('custom'); await work.locator('[name=hourlyRate]').fill('12500');
     await work.locator('[name=businessDate]').fill('2026-12-17'); await work.locator('[name=businessDate]').press('Tab');
     assert.equal(await work.locator('[name=hourlyRate]').inputValue(),'12500');
-    await work.locator('[name=startTime]').fill('09:00');await work.locator('[name=endTime]').fill('13:00');await work.locator('[name=breakMinutes]').fill('30');
+    const start=work.locator('[name=startTime]'), end=work.locator('[name=endTime]');
+    for (const field of [start,end]) {
+      assert.equal(await field.getAttribute('type'),'text');
+      assert.equal(await field.getAttribute('inputmode'),'numeric');
+      await field.fill('2560');
+      assert.equal(await field.evaluate(el=>el.checkValidity()),false);
+      await field.fill('');
+      assert.equal(await field.evaluate(el=>el.checkValidity()),true);
+    }
+    await start.fill('2400');
+    assert.equal(await start.evaluate(el=>el.checkValidity()),false);
+    await end.fill('2400');
+    assert.equal(await end.evaluate(el=>el.checkValidity()),true);
+    await end.fill('24:01');
+    assert.equal(await end.evaluate(el=>el.checkValidity()),false);
+    await start.fill('0900'); await start.press('Tab');
+    assert.equal(await start.inputValue(),'09:00');
+    await end.fill('1300');await end.press('Tab');
+    assert.equal(await end.inputValue(),'13:00');
+    await work.locator('[name=breakMinutes]').fill('30');
     await work.locator('[name=note]').fill('저장 유지 확인'); await work.getByRole('button',{name:'저장',exact:true}).click();
     await page.locator('#work-records').getByText('저장 유지 확인',{exact:true}).waitFor();
     await page.reload(); await page.locator('[data-view=work]').click(); await page.locator(`[data-employee="${second.id}"]`).click();
     const saved=page.locator('#work-records tr').filter({hasText:'저장 유지 확인'});await saved.waitFor();
     assert.match(await saved.innerText(),/12,500원/);assert.match(await saved.innerText(),/43,750원/);
+    assert.match(await saved.innerText(),/09:00.*13:00/s);
+    await saved.getByRole('button',{name:'수정',exact:true}).click();
+    assert.equal(await start.inputValue(),'09:00'); assert.equal(await end.inputValue(),'13:00');
+    await start.fill('22:00'); await end.fill('2400');
+    await work.locator('[name=breakMinutes]').fill('0');
+    await work.getByRole('button',{name:'저장',exact:true}).click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#work-records tr')].some(row=>row.textContent.includes('저장 유지 확인')&&row.textContent.includes('24:00')&&row.textContent.includes('25,000원')));
+    await saved.getByRole('button',{name:'수정',exact:true}).click();
+    assert.equal(await start.inputValue(),'22:00'); assert.equal(await end.inputValue(),'24:00');
+    await end.fill('0200');
+    await work.getByRole('button',{name:'저장',exact:true}).click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('#work-records tr')].some(row=>row.textContent.includes('저장 유지 확인')&&row.textContent.includes('02:00')&&row.textContent.includes('50,000원')));
+
     await work.locator('[name=businessDate]').fill('2028-01-01');await work.locator('[name=businessDate]').press('Tab');
     assert.equal(await work.locator('[name=hourlyRate]').inputValue(),'');
     page.once('dialog',d=>d.accept());await page.locator('#work-reset').click();
